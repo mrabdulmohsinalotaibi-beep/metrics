@@ -1,7 +1,12 @@
 // The object receives opaque encrypted envelopes only, never a report or recovery key.
 export const syncLimit=8*1024*1024;
 const chunk=96*1024, entryLimit=300, totalLimit=48*1024*1024;
-const keys={check:'ms2:check',head:'ms2:h:',part:'ms2:p:',count:'ms2:capacity'};
+const names=prefix=>({check:prefix+'check',head:prefix+'h:',part:prefix+'p:',count:prefix+'capacity'});
+const te=new TextEncoder();
+async function accountKey(secret){
+ const k=await crypto.subtle.importKey('raw',te.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ return crypto.subtle.sign('HMAC',k,te.encode('athat-metrics:auto-sync:owner:v1'));
+}
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const send=(message,status=200)=>Response.json(message,{status});
 export async function bounded(body,limit){
@@ -13,9 +18,15 @@ export async function bounded(body,limit){
  for(const p of parts){bytes.set(p,off);off+=p.length;}
  return bytes;
 }
-export async function syncStorage(storage,r){
+export async function syncStorage(storage,r,secret){
  const u=new URL(r.url), [_,base,action,id]=u.pathname.split('/');
- if(base!=='sync')return send({},404);
+ const account=base==='account-sync',keys=names(account?'ms3:':'ms2:');
+ if(!account&&base!=='sync')return send({},404);
+ if(account&&!/^[0-9a-f]{64}$/.test(secret??''))return send({},503);
+ if(action==='key'&&account){
+  if(r.method!=='GET')return send({},405);
+  return new Response(await accountKey(secret),{headers:{'Content-Type':'application/octet-stream','Cache-Control':'no-store'}});
+ }
  if(action==='key'){
   if(r.method==='GET'){const data=await storage.get(keys.check);return data?new Response(data):send({},404);}
   if(r.method!=='PUT')return send({},405);
@@ -27,7 +38,7 @@ export async function syncStorage(storage,r){
    return send({},201);
   });
  }
- if(!await storage.get(keys.check))return send({},412);
+ if(!account&&!await storage.get(keys.check))return send({},412);
  if(action==='list'&&r.method==='GET'){
   const map=await storage.list({prefix:keys.head,limit:entryLimit+1});
   return send([...map].map(([k,row])=>[k.slice(keys.head.length),row.v,row.deleted]));

@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {Readable} from 'node:stream';
 import {createRequire} from 'node:module';
 import {syncStorage} from '../sync-store.mjs';
+import {importRecovery,keyProbe,pack} from '../src/sync-crypto.mjs';
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'playwright-core');
 const fields=new Map();
 const storage={
@@ -19,9 +20,9 @@ const bridge=await readFile(new URL('../android/bridge.js',import.meta.url),'utf
 const server=createServer(async(q,res)=>{
  try{
   const url=new URL(q.url,'http://127.0.0.1');
-  if(url.pathname.startsWith('/api/sync/')){
+  if(url.pathname.startsWith('/api/sync/')||url.pathname.startsWith('/api/account-sync/')){
    const r=new Request('https://metrics-auth.internal'+url.pathname.slice(4),{method:q.method,headers:q.headers,...(q.method==='PUT'?{body:Readable.toWeb(q),duplex:'half'}:{})});
-   const a=await syncStorage(storage,r);res.writeHead(a.status,Object.fromEntries(a.headers));res.end(Buffer.from(await a.arrayBuffer()));return;
+   const a=await syncStorage(storage,r,'cc'.repeat(32));res.writeHead(a.status,Object.fromEntries(a.headers));res.end(Buffer.from(await a.arrayBuffer()));return;
   }
   const asset=url.pathname==='/'?'index.html':url.pathname.substring(1);
   const b=await readFile(new URL('../dist/'+asset,import.meta.url));
@@ -39,21 +40,11 @@ try{
  await first.locator('#mode0').waitFor();
  await first.locator('#run').click();
  await first.locator('.archive-card').first().waitFor();
- assert.equal(fields.size,0);
- await first.locator('#sync-generate').click();
- await first.locator("#sync-code-display").waitFor();
- const code=await first.locator('#sync-code-display').inputValue();
- assert.match(code,/^[0-9a-f-]{71}$/);
- await first.locator('#sync-enable').click();
  await first.getByText('آخر مزامنة:',{exact:false}).waitFor();
- assert.equal(fields.size,4);
+ await first.waitForTimeout(1500);
+ assert.equal(fields.size,3);
  for(const value of fields.values())if(value instanceof Uint8Array)assert.doesNotMatch(Buffer.from(value).toString('utf8'),/FAKE-STUDENT-A|اختبار مزامنة/);
- await second.locator('#sync-code').fill('f'.repeat(64));
- await second.locator('#sync-link').click();
- await second.getByText('رمز الربط لا يطابق الأرشيف.',{exact:false}).waitFor();
- assert.equal(await second.locator('.archive-card').count(),0);
- await second.locator('#sync-code').fill(code);
- await second.locator('#sync-link').click();
+ await second.reload();
  await second.getByRole('heading',{name:'اختبار مزامنة الدرجات'}).waitFor();
  await second.getByRole('button',{name:'فتح وتعديل'}).click();
  await second.getByText("مفتوح من الأرشيف. تحفظ التعديلات هنا.",{exact:true}).waitFor();
@@ -70,7 +61,7 @@ try{
  await second.getByText('ما فيه تحليلات محفوظة.',{exact:false}).waitFor();
  await second.waitForTimeout(1500);
  await first.reload();
- await first.locator('#sync-tools').waitFor();
+ await first.locator('#sync-status').waitFor();
  await first.getByText('ما فيه تحليلات محفوظة.',{exact:false}).waitFor();
  assert.equal([...fields.values()].filter(x=>x.deleted).length,1);
 
@@ -103,6 +94,31 @@ try{
  assert.ok(pdf.length>10000);
  await first.screenshot({path:'/tmp/metrics-item-desktop.png',animations:'disabled'});
 
+
+ // Upgrade a pre-existing v2 linked device: legacy ciphertext is copied; no recovery-code prompt.
+ const legacy=await (await browser.newContext()).newPage();
+ const oldCode='a'.repeat(64),oldKey=await importRecovery(oldCode),oldId=crypto.randomUUID();
+ const oldEntry={id:oldId,title:'أرشيف قبل تحديث المزامنة',created:Date.now(),updated:Date.now(),sampleCount:1,paired:false};
+ const oldObject={entry:oldEntry,snapshot:{version:1,source:[],analysis:{type:'real',first:{rows:[{score:75}],ignored:{}}}}};
+ const oldPut=(path,body,headers={})=>syncStorage(storage,new Request('https://metrics-auth.internal/sync/'+path,{method:'PUT',headers,body}));
+ assert.equal((await oldPut('key',await keyProbe(oldKey))).status,201);
+ assert.equal((await oldPut('record/'+oldId,await pack(oldKey,oldId,oldObject),{'X-Metrics-Revision':'0'})).status,200);
+ await legacy.route(base+'/seed-test',route=>route.fulfill({status:200,body:'storage fixture',contentType:'text/html'}));
+ await legacy.goto(base+'/seed-test');
+ await legacy.evaluate(async ()=>{
+  const key=await crypto.subtle.importKey('raw',new Uint8Array(32).fill(170),{name:'AES-GCM'},false,['encrypt','decrypt']);
+  await new Promise((resolve,reject)=>{
+   const q=indexedDB.open('athat-metrics-archive',2);
+   q.onupgradeneeded=()=>{const d=q.result;d.createObjectStore('entries',{keyPath:'id'});d.createObjectStore('reports',{keyPath:'id'});d.createObjectStore('device');d.createObjectStore('sync',{keyPath:'id'});};
+   q.onerror=()=>reject(q.error);q.onsuccess=()=>{const db=q.result,t=db.transaction('device','readwrite');t.objectStore('device').put(key,'sync-v2');t.oncomplete=()=>{db.close();resolve();};};
+  });
+ });
+ await legacy.goto(base);
+ await legacy.getByRole('heading',{name:oldEntry.title,exact:true}).waitFor();
+ await legacy.getByText('آخر مزامنة:',{exact:false}).waitFor();
+ assert.ok(fields.has('ms2:h:'+oldId));assert.ok(fields.has('ms3:h:'+oldId));
+ await first.reload();await first.getByRole('heading',{name:oldEntry.title,exact:true}).waitFor();
+
  assert.deepEqual(errs,[]);
  const mobile=await (await browser.newContext()).newPage();
  await mobile.route('https://metrics.athat.app/**',async route=>{
@@ -121,5 +137,5 @@ try{
  await mobile.locator('#pdf').click();
  await mobile.waitForFunction(()=>window.nativeMessages.some(x=>x.startsWith('csv:'))&&window.nativeMessages.includes('print'));
  assert.match(await mobile.evaluate(()=>new TextDecoder().decode(Uint8Array.from(atob(window.nativeMessages.find(s=>s.startsWith('csv:')).slice(4)),x=>x.charCodeAt(0)))),/ATHAT Metrics/);
- console.log('Two browser contexts: opt-in, encryption, wrong key, auto sync across reload, edit, deletion; Android bridge: CSV and print');
+ console.log('Two separate browser contexts: automatic authenticated sync, encrypted storage, archive edit and deletion, and item PDF; Android bridge CSV and print');
 }finally{await browser.close();server.close();}

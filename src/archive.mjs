@@ -1,5 +1,8 @@
 const dbName='athat-metrics-archive';
-const metaStore='entries', dataStore='reports', keyStore='device', syncStore='sync';
+const metaStore='entries', dataStore='reports', keyStore='device', syncStore='sync', accountStore=keyStore;
+const storeFor=mode=>mode==='account-sync'?accountStore:syncStore;
+const markerKey=(s,id)=>s.name===accountStore?'auto:v1:'+id:id;
+const putMarker=(s,m)=>s.name===accountStore?s.put(m,markerKey(s,m.id)):s.put(m);
 const encode=new TextEncoder(),decode=new TextDecoder('utf-8',{fatal:true});
 let opened, keyPending;
 function request(r){return new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error||Error('storage'));});}
@@ -49,8 +52,8 @@ async function unseal(k,id,kind,row){
 export async function saveArchive(entry,snapshot){
  const d=await db(),k=await key();
  const [sealedSummary,sealedData]=await Promise.all([seal(k,entry.id,'header',entry),seal(k,entry.id,'data',snapshot)]);
- const t=d.transaction([metaStore,dataStore,syncStore],'readwrite'),done=finish(t);
- touch(t,entry.id,false);
+ const t=d.transaction([metaStore,dataStore,syncStore,accountStore],'readwrite'),done=finish(t);
+ touch(t,entry.id,false);touch(t,entry.id,false,accountStore);
  t.objectStore(metaStore).put({id:entry.id,...sealedSummary});
  t.objectStore(dataStore).put({id:entry.id,...sealedData});
  await done;
@@ -73,51 +76,52 @@ export async function loadArchive(id){
  };
 }
 export async function removeArchive(id){
- const d=await db(),t=d.transaction([metaStore,dataStore,syncStore],'readwrite'),done=finish(t);
- touch(t,id,true);
+ const d=await db(),t=d.transaction([metaStore,dataStore,syncStore,accountStore],'readwrite'),done=finish(t);
+ touch(t,id,true);touch(t,id,true,accountStore);
  t.objectStore(metaStore).delete(id);t.objectStore(dataStore).delete(id);
  await done;
 }
-function touch(t,id,deleted){
- const s=t.objectStore(syncStore),r=s.get(id);
- r.onsuccess=()=>s.put({id,v:r.result?.v??0,token:crypto.randomUUID(),dirty:true,deleted});
+function touch(t,id,deleted,store=syncStore){
+ const s=t.objectStore(store),r=s.get(markerKey(s,id));
+ r.onsuccess=()=>putMarker(s,{id,v:r.result?.v??0,token:crypto.randomUUID(),dirty:true,deleted});
 }
-export async function syncKey(value){
+export async function syncKey(value,name='sync-v2'){
  const d=await db();
- if(value===undefined)return request(d.transaction(keyStore).objectStore(keyStore).get('sync-v2'));
+ if(value===undefined)return request(d.transaction(keyStore).objectStore(keyStore).get(name));
  const t=d.transaction(keyStore,'readwrite'),done=finish(t),s=t.objectStore(keyStore);
- if(value===null)s.delete('sync-v2');else s.put(value,'sync-v2');
+ if(value===null)s.delete(name);else s.put(value,name);
  await done;
 }
-export async function syncMarks(){
- const d=await db(),t=d.transaction([metaStore,syncStore]);
- const [ids,marks]=await Promise.all([request(t.objectStore(metaStore).getAllKeys()),request(t.objectStore(syncStore).getAll())]);
- const map=new Map(marks.map(m=>[m.id,m]));
+export async function syncMarks(mode){
+ const store=storeFor(mode),d=await db(),t=d.transaction([metaStore,store]);
+ const [ids,marks]=await Promise.all([request(t.objectStore(metaStore).getAllKeys()),request(t.objectStore(store).getAll())]);
+ const map=new Map(marks.filter(m=>m&&typeof m.id==='string'&&typeof m.dirty==='boolean').map(m=>[m.id,m]));
  for(const id of ids)if(!map.has(id))map.set(id,{id,v:0,token:null,dirty:true,deleted:false});
  return map;
 }
-export async function markPushed(mark,v){
- const d=await db(),t=d.transaction(syncStore,'readwrite'),done=finish(t),s=t.objectStore(syncStore),r=s.get(mark.id);
+export async function markPushed(mark,v,mode){
+ const store=storeFor(mode),d=await db(),t=d.transaction(store,'readwrite'),done=finish(t),s=t.objectStore(store),r=s.get(markerKey(s,mark.id));
  r.onsuccess=()=>{
   const now=r.result??mark;
-  if(now.v===mark.v)s.put({...now,v,dirty:now.token!==mark.token});
+  if(now.v===mark.v)putMarker(s,{...now,v,dirty:now.token!==mark.token});
  };
  await done;
 }
-export async function applyRemote(id,token,v,record,copy){
+export async function applyRemote(id,token,v,record,copy,mode){
  const d=await db();
  const k=record||copy?await key():null;
  const prepare=async o=>o&&({id:o.entry.id,meta:await seal(k,o.entry.id,'header',o.entry),data:await seal(k,o.entry.id,'data',o.snapshot)});
  const [a,b]=await Promise.all([prepare(record),prepare(copy)]);
- const t=d.transaction([metaStore,dataStore,syncStore],'readwrite'),done=finish(t);
- const meta=t.objectStore(metaStore),data=t.objectStore(dataStore),s=t.objectStore(syncStore),r=s.get(id);
+ const t=d.transaction([metaStore,dataStore,syncStore,accountStore],'readwrite'),done=finish(t);
+ const meta=t.objectStore(metaStore),data=t.objectStore(dataStore),s=t.objectStore(storeFor(mode)),r=s.get(markerKey(s,id));
  let changed=false;
  r.onsuccess=()=>{
   if((r.result?.token??null)!==token)return;
   const put=o=>{meta.put({id:o.id,...o.meta});data.put({id:o.id,...o.data});};
   if(a)put(a);else{meta.delete(id);data.delete(id);}
-  if(b){put(b);s.put({id:b.id,v:0,token:crypto.randomUUID(),dirty:true,deleted:false});}
-  s.put({id,v,token:crypto.randomUUID(),dirty:false,deleted:!a});changed=true;
+  if(mode==='sync')touch(t,id,!a,accountStore);
+  if(b){put(b);putMarker(s,{id:b.id,v:0,token:crypto.randomUUID(),dirty:true,deleted:false});if(mode==='sync')touch(t,b.id,false,accountStore);}
+  putMarker(s,{id,v,token:crypto.randomUUID(),dirty:false,deleted:!a});changed=true;
  };
  await done;
  return changed;

@@ -44,3 +44,13 @@ correlations and KR-20 use complete cases; unidentified, conflicting, missing
 or unrecognized answers do not become wrong scores. Item archives keep only
 question metadata and normalized answer codes, not the student ID or name
 columns. This module does not fit IRT models.
+
+### Automatic account sync
+
+An authenticated same-origin session can fetch its own account sync key.
+The browser encrypts archives before upload; the key is managed by the service
+rather than by a separate recovery code. Browser records remain encrypted
+locally. Do not rotate the Worker’s current AUTH_KEY without a coordinated
+migration of the account sync key. Previously paired recovery-code archives
+are migrated from an already linked browser without modifying the old
+encrypted copy, with revisions and deletions reconciled before upload.

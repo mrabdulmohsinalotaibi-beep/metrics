@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 import {handleAuth} from '../auth.mjs';
+import {syncStorage} from '../sync-store.mjs';
 const origin='https://metrics.athat.app';
-const modCtx=vm.createContext({Response,Request,Headers,URL,URLSearchParams,Blob,TextEncoder,TextDecoder,crypto,atob,Date});
+const modCtx=vm.createContext({Response,Request,Headers,URL,URLSearchParams,Blob,TextEncoder,TextDecoder,Uint8Array,crypto,atob,Date});
 const m=new vm.SourceTextModule(await readFile(new URL('../worker.js',import.meta.url),'utf8'),{context:modCtx});
 await m.link(async id=>{
  if(id==='cloudflare:workers')return new vm.SyntheticModule(['DurableObject'],function(){this.setExport('DurableObject',class{});},{context:modCtx});
@@ -16,7 +17,7 @@ function setup(){
  const db={async get(k){return structuredClone(fields.get(k));},async put(k,v){fields.set(k,structuredClone(v));},async delete(k){for(const x of Array.isArray(k)?k:[k])fields.delete(x);},async list({prefix,limit}){return new Map([...fields].filter(([k])=>k.startsWith(prefix)).slice(0,limit));}};
  let queue=Promise.resolve();db.transaction=function(fn){const p=queue.then(()=>fn(this));queue=p.catch(()=>{});return p;};
  const env={REPORT_AUTHOR:'أ. صاحب التقرير <تجريبي>',OWNER_EMAIL:'owner@example.invalid',AUTH_KEY:'c'.repeat(64),OTP_FROM:'login@example.invalid',OTP_EMAIL:{send:async v=>mails.push(v)}};
- env.AUTH={idFromName:s=>s,get:()=>({fetch:async r=>handleAuth(db,new URL(r.url).pathname.slice(1),await r.json(),env)})};
+ env.AUTH={idFromName:s=>s,get:()=>({fetch:async r=>new URL(r.url).pathname.startsWith('/account-sync/')?syncStorage(db,r,env.AUTH_KEY):handleAuth(db,new URL(r.url).pathname.slice(1),await r.json(),env)})};
  const doReq=async(path,{cookie,form,src=origin,site='same-origin'}={})=>worker.fetch(new Request(origin+path,{method:form?'POST':'GET',headers:{...(cookie?{Cookie:cookie}:{}),...(form?{Origin:src,'Content-Type':'application/x-www-form-urlencoded','Sec-Fetch-Site':site}:{})},...(form?{body:new URLSearchParams(form)}:{})}),env);
  return {fields,mails,env,doReq,db};
 }
@@ -84,4 +85,28 @@ test('sync route rejects anonymous and cross-origin requests',async()=>{
   const cross=new Request(origin+path,{method:'PUT',headers:{Origin:'https://other.invalid','Sec-Fetch-Site':'cross-site','Content-Type':'application/octet-stream'},body:new Uint8Array(40)});
   assert.equal((await worker.fetch(cross,env)).status,403);
  }
+});
+
+test('account sync key requires same-origin signed-in access and survives fresh sessions',async()=>{
+ const {doReq,mails,env,fields}=setup();
+ const unauth=new Request(origin+'/api/account-sync/key',{headers:{'Sec-Fetch-Site':'same-origin'}});
+ assert.equal((await worker.fetch(unauth,env)).status,401);
+ const a=ck(await doReq('/setup'));
+ await doReq('/setup',{cookie:a,form:{email:env.OWNER_EMAIL}});
+ const password='Synthetic password for automatic sync',code=mails[0].text.match(/\b\d{6}\b/)[0];
+ const one=ck(await doReq('/setup/password',{cookie:a,form:{password,confirm:password,code}}));
+ const two=ck(await doReq('/login',{form:{email:env.OWNER_EMAIL,password}}));
+ const use=(cookie,site='same-origin',method='GET',body)=>worker.fetch(new Request(origin+'/api/account-sync/key',{method,headers:{Cookie:cookie,'Sec-Fetch-Site':site,...(method==='PUT'?{Origin:origin,'Content-Type':'application/octet-stream'}:{})},...(body?{body}:{})}),env);
+ assert.equal((await use(one,'cross-site')).status,403);
+ assert.equal((await use(one,'none')).status,403);
+ assert.equal((await use(one,'same-origin','PUT',new Uint8Array(32))).status,405);
+ const r=await use(one);
+ assert.equal(r.status,200);assert.match(r.headers.get('Cache-Control'),/no-store/);
+ const k=Buffer.from(await r.arrayBuffer());
+ assert.equal(k.length,32);
+ assert.deepEqual(k,Buffer.from(await (await use(two)).arrayBuffer()));
+ assert.ok(![...fields.keys()].some(x=>x.startsWith('ms3:')));
+ await doReq('/signout',{cookie:one,form:{}});
+ assert.equal((await use(one)).status,401);
+ assert.equal((await use(two)).status,200);
 });

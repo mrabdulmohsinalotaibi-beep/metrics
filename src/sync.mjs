@@ -1,142 +1,136 @@
 import {syncKey,syncMarks,markPushed,applyRemote,loadArchive,jsonValue,parseValue} from './archive.mjs';
-import {makeRecovery,importRecovery,keyProbe,verifyProbe,pack,unpack} from './sync-crypto.mjs';
+import {pack,unpack} from './sync-crypto.mjs';
 
-async function api(path,options={},signal){
+const ACCOUNT='account-sync',LEGACY='sync';
+async function api(mode,path,options={},signal){
  const timeout=AbortSignal.timeout(25000);
- const r=await fetch('/api/sync/'+path,{credentials:'same-origin',cache:'no-store',...options,signal:signal?AbortSignal.any([signal,timeout]):timeout});
+ const r=await fetch('/api/'+mode+'/'+path,{credentials:'same-origin',cache:'no-store',...options,signal:signal?AbortSignal.any([signal,timeout]):timeout});
  if(r.status===401)throw Error('session');
  if(r.status===507||r.status===413)throw Error('size');
  return r;
 }
 const write=(method,body,v)=>({method,body,headers:{...(body?{'Content-Type':'application/octet-stream'}:{}),...(v!==undefined?{'X-Metrics-Revision':String(v)}:{})}});
-const tooOld=()=>!globalThis.CompressionStream||!globalThis.DecompressionStream||!AbortSignal.any||!AbortSignal.timeout;
+const disabled=()=>!globalThis.CompressionStream||!globalThis.DecompressionStream||!AbortSignal.any||!AbortSignal.timeout;
+
 export function installSync({changed,isActive}){
- const $=s=>document.getElementById('sync-'+s);
- const info=text=>{$('status').textContent=text;};
- let key=null,controller=null,busy=false,action=false,generated='',timer,next=false,activeConflict=false;
- function ui(){
-  $('tools').hidden=!key;
-  $('start').hidden=!!key;
-  $('generation').hidden=!generated;
-  $('code-display').value=generated;
- }
- function stage(delay=250){
-  if(!key)return;
+ const info=text=>{document.getElementById('sync-status').textContent=text;};
+ let key=null,busy=false,timer,next=false,activeConflict=false,legacyDone=false,retries=0;
+ const unavailable=disabled();
+ function stage(delay=300){
+  if(unavailable)return;
   clearTimeout(timer);timer=setTimeout(run,delay);
  }
- async function reconcile(signal){
-  const r=await api('list',{},signal);
+ async function reconcile(mode,secret,signal,{readOnly=false,skip=new Set()}={}){
+  const r=await api(mode,'list',{},signal);
+  if(readOnly&&r.status===412)return {};
   if(!r.ok)throw Error('network');
   const remote=new Map((await r.json()).map(([id,v,deleted])=>[id,{v,deleted}]));
-  const local=await syncMarks();
+  const local=await syncMarks(mode);
   let conflicts=false,deferred=false,smaller=false,retry=false,paint=false;
   for(const id of new Set([...local.keys(),...remote.keys()])){
-   if(signal.aborted)return;
+   if(skip.has(id))continue;
+   if(signal.aborted)throw Error('cancelled');
    const l=local.get(id),s=remote.get(id),v=s?.v??0, base=l?.v??0;
-   if(l?.dirty&&v===base){
+   if(l?.dirty&&v===base&&!readOnly){
     try{
      let body=null;
      if(!l.deleted){
       const obj=await loadArchive(id);
       if(obj.entry.unreadable)continue;
-      body=await pack(key,id,obj,jsonValue);
+      body=await pack(secret,id,obj,jsonValue);
      }
-     const ack=await api('record/'+id,write(l.deleted?'DELETE':'PUT',body,base),signal);
+     const ack=await api(mode,'record/'+id,write(l.deleted?'DELETE':'PUT',body,base),signal);
      if(ack.status===409){retry=true;continue;}
      if(!ack.ok)throw Error('network');
-     await markPushed(l,(await ack.json()).v);
+     await markPushed(l,(await ack.json()).v,mode);
     }catch(e){if(e.message==='size'){smaller=true;continue;}if(e.message==='archive not found'){retry=true;continue;}throw e;}
    }else if(s&&v!==base){
     if(isActive(id)){deferred=true;continue;}
     let incoming=null;
     if(!s.deleted){
-     const get=await api('record/'+id,{},signal);
-     if(get.status===404||Number(get.headers.get('X-Metrics-Revision'))!==v){retry=true;continue;}
+     const get=await api(mode,'record/'+id,{},signal);
+     if(get.status===404){retry=true;continue;}
      if(!get.ok)throw Error('network');
-     incoming=await unpack(key,id,new Uint8Array(await get.arrayBuffer()),parseValue);
+     if(Number(get.headers.get('X-Metrics-Revision'))!==v){retry=true;continue;}
+     incoming=await unpack(secret,id,new Uint8Array(await get.arrayBuffer()),parseValue);
     }
     let copy=null;
     if(l?.dirty&&!l.deleted){
      try{copy=await loadArchive(id);}catch{retry=true;continue;}
      copy.entry={...copy.entry,id:crypto.randomUUID(),title:(copy.entry.title||'تحليل').slice(0,80)+' (نسخة تعارض)',updated:Date.now()};
     }
-    if(signal.aborted)return;
+    if(signal.aborted)throw Error('cancelled');
     if(isActive(id)){deferred=true;continue;}
-    if(await applyRemote(id,l?.token??null,v,incoming,copy)){
-     paint=true;if(l?.dirty){conflicts=true;if(copy)retry=true;}
+    if(await applyRemote(id,l?.token??null,v,incoming,copy,mode)){
+     paint=true;if(l?.dirty){conflicts=true;if(copy&&!readOnly)retry=true;}
     }else retry=true;
    }
   }
   if(paint)void changed();
-  if(signal.aborted)return;
-  if(conflicts)activeConflict=true;
-  if(smaller)info('بعض التحليلات تجاوزت سعة المزامنة، وبقيت محفوظة على جهازك.');
-  else if(activeConflict)info('تزامن الأرشيف. عند تعارض التعديلات نحفظ النسختين، ولا نحذف النسخة المعدلة.');
-  else if(deferred)info('تزامن الأرشيف. تحديث التحليل المفتوح ينتظر إغلاقه حتى لا تضيع تعديلاتك.');
-  else info('آخر مزامنة: '+new Intl.DateTimeFormat('ar-SA',{hour:'numeric',minute:'2-digit'}).format(new Date()));
-  if(retry)next=true;
+  return {conflicts,deferred,smaller,retry};
+ }
+ async function migrateLegacy(signal){
+  if(legacyDone)return {};
+  if(await syncKey(undefined,'legacy-v2-drained')){legacyDone=true;return {};}
+  const legacyKey=await syncKey();
+  let result={};
+  if(legacyKey){
+   const remote=await api(ACCOUNT,'list',{},signal);
+   if(!remote.ok)throw Error('network');
+   const skip=new Set((await remote.json()).map(([id])=>id));
+   result=await reconcile(LEGACY,legacyKey,signal,{readOnly:true,skip});
+  }
+  if(!result.deferred&&!result.retry){await syncKey(true,'legacy-v2-drained');legacyDone=true;}
+  return result;
+ }
+ async function loadAccountKey(signal){
+  const r=await api(ACCOUNT,'key',{},signal);
+  if(!r.ok)throw Error('network');
+  const bytes=new Uint8Array(await r.arrayBuffer());
+  try{
+   if(bytes.length!==32)throw Error('invalid-key');
+   return await crypto.subtle.importKey('raw',bytes,{name:'AES-GCM'},false,['encrypt','decrypt']);
+  }finally{bytes.fill(0);}
  }
  async function run(){
-  if(!key||action||document.visibilityState==='hidden')return;
+  if(unavailable||document.visibilityState==='hidden')return;
   if(busy){next=true;return;}
-  if(!navigator.onLine){info('غير متصل. التعديلات محفوظة على هذا الجهاز، وتُزامن عند عودة الإنترنت.');return;}
-  busy=true;next=false;controller=new AbortController();
-  $('now').disabled=true;
+  if(!navigator.onLine){info('غير متصل. التغييرات تبقى على هذا الجهاز وتُزامن بعد عودة الإنترنت.');return;}
+  busy=true;next=false;
+  const controller=new AbortController(),signal=controller.signal;
   try{
-   info('جارٍ مزامنة الأرشيف…');
-   const work=()=>reconcile(controller.signal);
-   if(navigator.locks)await navigator.locks.request('athat-metrics-sync-v2',{ifAvailable:true},lock=>{if(lock)return work();next=true;});
+   info('جارٍ مزامنة الأرشيف تلقائيًا…');
+   const work=async()=>{
+    if(!key)key=await loadAccountKey(signal);
+    let legacy={};
+    try{legacy=await migrateLegacy(signal);}catch{legacy={failed:true};}
+    const result=await reconcile(ACCOUNT,key,signal);
+    activeConflict||=!!result.conflicts||!!legacy.conflicts;
+    if(result.smaller)info('بعض التحليلات تجاوزت سعة المزامنة وبقيت محفوظة محليًا.');
+    else if(legacy.failed)info('تمت المزامنة، لكن تعذر نسخ بعض بيانات المزامنة القديمة من هذا الجهاز.');
+    else if(activeConflict)info('تزامن الأرشيف. تم الاحتفاظ بنسخة منفصلة عند تعارض التعديلات.');
+    else if(result.deferred||legacy.deferred)info('تزامن الأرشيف. التحليل المفتوح يُحدّث بعد إغلاقه لحماية تعديلاتك.');
+    else info('آخر مزامنة: '+new Intl.DateTimeFormat('ar-SA',{hour:'numeric',minute:'2-digit'}).format(new Date()));
+    if(result.retry||legacy.retry)next=true;
+   };
+   if(navigator.locks)await navigator.locks.request('athat-metrics-account-v3',{ifAvailable:true},lock=>{if(lock)return work();next=true;});
    else await work();
-  }catch(e){if(!controller.signal.aborted)info(e.message==='session'?'انتهت جلسة الحساب. سجّل الدخول لاستئناف المزامنة.':'تعذّرت المزامنة. لم تُحذف التحليلات المحلية، وستتم إعادة المحاولة.');}
-  finally{busy=false;controller=null;$('now').disabled=false;if(next&&key)stage(1800);}
- }
- async function link(mode){
-  if(action||busy||key)return;
-  action=true;$('enable').disabled=$('link').disabled=true;
-  try{
-   const code=mode==='new'?generated:$('code').value;
-   const candidate=await importRecovery(code);
-   let p=await api('key');
-   if(p.status===404&&mode==='new'){
-    const done=await api('key',write('PUT',await keyProbe(candidate)));
-    if(!done.ok&&done.status!==409)throw Error('network');
-    p=await api('key');
-   }
-   if(p.status===404)throw Error('not-created');
-   if(!p.ok)throw Error('network');
-   await verifyProbe(candidate,new Uint8Array(await p.arrayBuffer()));
-   await syncKey(candidate);
-   key=candidate;generated='';$('code').value='';activeConflict=false;ui();
-   info('تم ربط هذا الجهاز.');stage();
   }catch(e){
-   if(mode==='new'&&e.message==='wrong-code'){generated='';ui();info('المزامنة مفعّلة من جهاز آخر. استخدم رمز الربط الذي حفظته منه.');}
-   else info({'invalid-code':'ألصق رمز الربط كاملًا كما ظهر في جهازك الأول.','wrong-code':'رمز الربط لا يطابق الأرشيف. لم يتغير شيء.','not-created':'فعّل المزامنة من الجهاز الذي فيه أرشيفك أولًا.','session':'انتهت جلسة الحساب. سجّل الدخول ثم حاول.'}[e.message]||'تعذّر ربط الجهاز. حاول مرة أخرى.');
-  }finally{action=false;$('enable').disabled=$('link').disabled=false;}
+   if(e.message==='session'){key=null;info('انتهت جلسة الحساب. سجّل الدخول لاستئناف المزامنة.');}
+   else if(!signal.aborted)info('تعذّرت المزامنة. لم تُحذف تحليلاتك المحلية، وستتم إعادة المحاولة.');
+  }finally{
+   busy=false;
+   if(next&&retries<3){retries++;stage(1800);}else retries=0;
+  }
  }
- $('generate').onclick=async()=>{
-  if(key||action)return;
-  try{
-   const r=await api('key');
-   if(r.ok){info('المزامنة مفعّلة من جهاز آخر. استخدم رمز الربط المحفوظ.');$('code').focus();return;}
-   if(r.status!==404)throw Error();
-   generated=makeRecovery();ui();$('code-display').select();
-   info('احفظ الرمز في مدير كلمات المرور قبل التفعيل. لا يمكن استرجاعه من الحساب.');
-  }catch{info('تعذّر التحقق من إعداد المزامنة. حاول مرة أخرى.');}
- };
- $('enable').onclick=()=>void link('new');
- $('link').onclick=()=>void link('existing');
- $('now').onclick=()=>stage(0);
- $('disconnect').onclick=async()=>{
-  if(action||!confirm('إيقاف المزامنة على هذا الجهاز فقط؟ سيبقى أرشيفه المحلي، ويمكن ربطه من جديد بالرمز.'))return;
-  action=true;
-  try{controller?.abort();await syncKey(null);key=null;clearTimeout(timer);ui();info('المزامنة متوقفة على هذا الجهاز.');}
-  catch{info('تعذّر إيقاف المزامنة.');}
-  finally{action=false;}
- };
- window.addEventListener('online',()=>stage(0));
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)stage(0);});
- setInterval(()=>{if(!document.hidden)stage(0);},60000);
- if(tooOld()){$('start').hidden=true;info('حدّث المتصفح أو Android System WebView لتفعيل المزامنة. الأرشيف المحلي يبقى متاحًا.');}
- else syncKey().then(k=>{key=k;ui();if(k)stage(0);}).catch(()=>info('تعذّر قراءة إعداد المزامنة.'));
- return {changed:()=>stage(700)};
+ if(unavailable)info('حدّث المتصفح أو Android System WebView للمزامنة. الأرشيف المحلي يبقى متاحًا.');
+ else{
+  window.addEventListener('online',()=>stage(0));
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)stage(0);});
+  window.addEventListener('pagehide',()=>{key=null;});
+  window.addEventListener('pageshow',()=>stage(0));
+  setInterval(()=>{if(!document.hidden)stage(0);},60000);
+  stage(0);
+ }
+ return {changed:()=>stage(350)};
 }

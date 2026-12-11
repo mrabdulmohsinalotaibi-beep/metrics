@@ -47,7 +47,7 @@ export class MetricsAuth extends DurableObject{
  async fetch(r){
   const a=new URL(r.url);
   if(a.hostname!=='metrics-auth.internal')return text('Not found',404);
-  if(a.pathname.startsWith('/sync/'))return syncStorage(this.ctx.storage,r);
+  if(a.pathname.startsWith('/sync/')||a.pathname.startsWith('/account-sync/'))return syncStorage(this.ctx.storage,r,this.env.AUTH_KEY);
   if(r.method!=='POST')return text('Not found',404);
   return handleAuth(this.ctx.storage,a.pathname.slice(1),await r.json(),this.env);
  }
@@ -58,10 +58,10 @@ async function call(env,op,args={}){
 }
 async function routes(req,env,u){
  const path=u.pathname,method=req.method;
- if(/^\/api\/sync\/(?:key|list|record\/[0-9a-f-]{36})$/.test(path)){
+ if(/^\/api\/(?:sync|account-sync)\/(?:key|list|record\/[0-9a-f-]{36})$/.test(path)){
   if(!['GET','PUT','DELETE'].includes(method))return text('Method not allowed',405);
   const site=req.headers.get('Sec-Fetch-Site'), src=req.headers.get('Origin');
-  if((site&&site!=='same-origin')||(src&&src!==origin)||(method!=='GET'&&src!==origin))return text('غير مصرح.',403);
+  if((path.startsWith('/api/account-sync/')&&site!=='same-origin')||(site&&site!=='same-origin')||(src&&src!==origin)||(method!=='GET'&&src!==origin))return text('غير مصرح.',403);
   if(method==='PUT'&&req.headers.get('Content-Type')!=='application/octet-stream')return text('Bad type',415);
   if(Number(req.headers.get('Content-Length'))>syncLimit)return text('Too large',413);
   const session=cookie(req,'session');
@@ -75,6 +75,7 @@ async function routes(req,env,u){
   }));
   const h=new Headers(headers);
   h.set('Content-Type',r.headers.get('Content-Type')||'application/octet-stream');
+  h.set('Vary','Cookie, Sec-Fetch-Site');
   if(r.headers.has('X-Metrics-Revision'))h.set('X-Metrics-Revision',r.headers.get('X-Metrics-Revision'));
   return new Response(r.body,{status:r.status,headers:h});
  }
