@@ -31,10 +31,16 @@ async function form(req){
  for(;;){const {value,done}=await rd.read();if(done)break;n+=value.length;if(n>2500){void rd.cancel().catch(()=>{});throw Error('limit');}chunks.push(value);}
  return new URLSearchParams(await new Blob(chunks).text());
 }
-function replyAsset(req,path){
+function escapeText(text){return text.replace(/[&<>]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]));}
+function replyAsset(req,path,env){
  if(!Object.hasOwn(assets,path))return text('غير موجود',404);
  const item=assets[path];
- return new Response(req.method==='HEAD'?null:bin64(item.data),{headers:{...headers,'Content-Type':item.type}});
+ let body=req.method==='HEAD'?null:bin64(item.data);
+ if(body&&path==='/index.html'){
+  const author=typeof env?.REPORT_AUTHOR==='string'&&env.REPORT_AUTHOR.trim()?env.REPORT_AUTHOR.trim().slice(0,100):'مسؤول التحليل';
+  body=new TextDecoder().decode(body).replace('__METRICS_REPORT_AUTHOR__',()=>escapeText(author));
+ }
+ return new Response(body,{headers:{...headers,'Content-Type':item.type}});
 }
 export class MetricsAuth extends DurableObject{
  async fetch(r){
@@ -94,7 +100,7 @@ async function routes(req,env,u){
   return page(req,'login',r.ok?'':'unavailable',x.ready,'',r.ok?200:503);
  }
  if(path==='/signout')return auth?.ok?page(req,'signout'):go('/login');
- if(path==='/')return auth?.ok?replyAsset(req,'/index.html'):go('/login');
+ if(path==='/')return auth?.ok?replyAsset(req,'/index.html',env):go('/login');
  if(path==='/app.js')return auth?.ok?replyAsset(req,path):text('غير مصرّح.',403);
  return text('غير موجود',404);
 }

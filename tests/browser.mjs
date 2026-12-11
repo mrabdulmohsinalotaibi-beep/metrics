@@ -6,7 +6,7 @@ const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'
 const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',woff2:'font/woff2'};
 const server=createServer(async(req,res)=>{const u=new URL(req.url,'http://localhost'),f=u.pathname==='/'?'index.html':u.pathname.slice(1);try{
  const b=await readFile(new URL('../dist/'+f,import.meta.url));
- res.writeHead(200,{'Content-Type':types[f.split('.').at(-1)],'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'"});res.end(b);
+ res.writeHead(200,{'Content-Type':types[f.split('.').at(-1)],'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'"});res.end(f==='index.html'?b.toString('utf8').replace('__METRICS_REPORT_AUTHOR__','أ. صاحب التقرير التجريبي'):b);
 }catch{res.writeHead(404).end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port,b=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
@@ -39,6 +39,7 @@ try{
  await page.locator('#plan').fill('مراجعة طريقة قراءة المحاور ثم إعادة القياس.');
  const print=await page.pdf({path:process.env.PRINT_SAMPLE||undefined,format:'A4',preferCSSPageSize:true,printBackground:true});assert.ok(print.length>12000);
  assert.match(await page.locator('#print-title').textContent(),/تقرير نتائج القياس/);
+ assert.equal(await page.locator('#print-prepared-by').textContent(),'إعداد: أ. صاحب التقرير التجريبي');
  assert.match(await page.locator('#printed-plan').textContent(),/إعادة القياس/);
  assert.match(await page.locator('#print-quality').textContent(),/غير متوفرة/);
  assert.match(await page.locator('#print-type').textContent(),/قبلي وبعدي/);

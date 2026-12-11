@@ -15,7 +15,7 @@ function setup(){
  const fields=new Map(),mails=[];
  const db={async get(k){return structuredClone(fields.get(k));},async put(k,v){fields.set(k,structuredClone(v));},async delete(k){for(const x of Array.isArray(k)?k:[k])fields.delete(x);},async list({prefix,limit}){return new Map([...fields].filter(([k])=>k.startsWith(prefix)).slice(0,limit));}};
  let queue=Promise.resolve();db.transaction=function(fn){const p=queue.then(()=>fn(this));queue=p.catch(()=>{});return p;};
- const env={OWNER_EMAIL:'owner@example.invalid',AUTH_KEY:'c'.repeat(64),OTP_FROM:'login@example.invalid',OTP_EMAIL:{send:async v=>mails.push(v)}};
+ const env={REPORT_AUTHOR:'أ. صاحب التقرير <تجريبي>',OWNER_EMAIL:'owner@example.invalid',AUTH_KEY:'c'.repeat(64),OTP_FROM:'login@example.invalid',OTP_EMAIL:{send:async v=>mails.push(v)}};
  env.AUTH={idFromName:s=>s,get:()=>({fetch:async r=>handleAuth(db,new URL(r.url).pathname.slice(1),await r.json(),env)})};
  const doReq=async(path,{cookie,form,src=origin,site='same-origin'}={})=>worker.fetch(new Request(origin+path,{method:form?'POST':'GET',headers:{...(cookie?{Cookie:cookie}:{}),...(form?{Origin:src,'Content-Type':'application/x-www-form-urlencoded','Sec-Fetch-Site':site}:{})},...(form?{body:new URLSearchParams(form)}:{})}),env);
  return {fields,mails,env,doReq,db};
@@ -49,7 +49,7 @@ test('native owner setup, protected workspace, password only, reset/revoke and l
  assert.notEqual(fields.get('credential').verify,password);
  assert.equal(fields.get('credential').verify.length,64);
  assert.equal((await doReq('/setup/password',{cookie:flow,form:payload})).status,401);
- const workspace=await (await doReq('/',{cookie:session})).text();assert.match(workspace,/من الدرجات/);assert.match(workspace,/rel="apple-touch-icon" sizes="180x180"/);
+ const workspace=await (await doReq('/',{cookie:session})).text();assert.match(workspace,/من الدرجات/);assert.match(workspace,/أ\. صاحب التقرير &lt;تجريبي&gt;/);assert.doesNotMatch(workspace,/__METRICS_REPORT_AUTHOR__/);assert.match(workspace,/rel="apple-touch-icon" sizes="180x180"/);
  assert.equal((await doReq('/app.js',{cookie:session})).status,200);
  const normal=await doReq('/login',{form:{email:env.OWNER_EMAIL,password}});
  assert.equal(normal.status,303);assert.equal(mails.length,1);
