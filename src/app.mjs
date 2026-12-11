@@ -155,7 +155,7 @@ function run(){
   setup();
   if(previous)restoreSettings(previous);
   if(first.rows.length||second?.rows.length)queueArchive(true);
-  else {$('archive-current').hidden=true;}
+  else {$('archive-copy').hidden=true;}
 
   tell(first.rows.length?'حلّل المرصد البيانات على جهازك. راجع ملخص الجودة قبل اعتماد النتائج.':'ما وجدنا درجات صالحة. راجع مقياس الدرجات وملخص الجودة.');
   $('analysis').scrollIntoView({block:'start'});
@@ -174,7 +174,7 @@ function sample(move=false){
 function clear(confirm=true){
  if(confirm&&(source.some(Boolean)||analysis?.type==='real')&&!window.confirm('تمسح الملفات والنتائج من هذه الصفحة؟ ملفاتك الأصلية ما تتغيّر.'))return;
  flushArchive();
- archiveEntry=null;archiveInputs=null;$('archive-current').hidden=true;$('archive-save').textContent='';
+ archiveEntry=null;archiveInputs=null;$('archive-title').value='';$('archive-copy').hidden=true;$('archive-save').textContent='';
  for(let i=0;i<2;i++){seq[i]++;phase[i]='idle';source[i]=null;$('file'+i).value='';$('map'+i).replaceChildren();}
  analysis=null;visible=null;remembered.clear();resetFilters();tell('');render();
  void paintArchive();
@@ -256,14 +256,17 @@ $('comparable').addEventListener('change',()=>{render();queueArchive();});
 $('plan').addEventListener('input',()=>queueArchive());
 $('plan').addEventListener('change',()=>flushArchive());
 $('archive-title').addEventListener('input',()=>queueArchive());
-$('archive-title').addEventListener('change',()=>flushArchive());
+$('archive-title').addEventListener('change',()=>{
+ if(archiveEntry&&!$('archive-title').value.trim())$('archive-title').value=archiveEntry.title;
+ flushArchive();
+});
 $('archive-copy').addEventListener('click',()=>{
  if(analysis?.type!=='real'||!archiveEntry)return;
  flushArchive();
  const title=($('archive-title').value.trim()||archiveEntry.title||'تحليل النتائج');
  archiveEntry=null;
  $('archive-title').value=('نسخة من '+title).slice(0,100);
- queueArchive(true,true);
+ queueArchive(true);
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushArchive();});
 window.addEventListener('pagehide',flushArchive);
@@ -283,15 +286,15 @@ function restoreSettings(saved={}){
  $('plan').value=typeof saved.plan==='string'?saved.plan.slice(0,2500):'';
  render();
 }
-function queueArchive(immediate=false,keepTitle=false){
+function queueArchive(immediate=false){
  if(analysis?.type!=='real'||!archiveInputs||!(analysis.first.rows.length||analysis.second?.rows.length))return;
  if(!archiveEntry){
   const now=Date.now();
-  const title=keepTitle&&$('archive-title').value.trim()?$('archive-title').value.trim():(analysis.second?'مقارنة قياسين':'تحليل نتائج اختبار')+' '+archiveDate.format(now);
+  const title=$('archive-title').value.trim().slice(0,100)||(analysis.second?'مقارنة قياسين':'تحليل نتائج اختبار')+' '+archiveDate.format(now);
   archiveEntry={id:crypto.randomUUID(),title,created:now};
   $('archive-title').value=title;
  }
- $('archive-current').hidden=false;
+ $('archive-copy').hidden=false;
  const title=$('archive-title').value.trim().slice(0,100)||archiveEntry.title;
  archiveEntry={...archiveEntry,title,updated:Date.now(),sampleCount:(analysis.second||analysis.first).rows.length,paired:Boolean(analysis.second)};
  queuedSnapshot={entry:{...archiveEntry},snapshot:{version:1,analysis,source:archiveInputs,settings:workspaceSettings()}};
@@ -348,7 +351,7 @@ async function openReport(id,print=false){
   archiveInputs=structuredClone(source);archiveEntry=entry;analysis=snapshot.analysis;
   setup();restoreSettings(snapshot.settings);
   $('archive-title').value=entry.title;
-  $('archive-current').hidden=false;$('archive-save').textContent='مفتوح من الأرشيف. تحفظ التعديلات هنا.';
+  $('archive-copy').hidden=false;$('archive-save').textContent='مفتوح من الأرشيف. تحفظ التعديلات هنا.';
   tell('رجع التحليل والكشوف المحفوظة. لتغيير الأعمدة أو البيانات، اضغط «حلّل النتائج» بعد التعديل.');
   msg.textContent='';void paintArchive();
   if(print){preparePrint();window.print();}
@@ -373,7 +376,8 @@ function preparePrint(){
  try{$('print-date').textContent=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'}).format(now);}
  catch{$('print-date').textContent=new Intl.DateTimeFormat('ar-SA',{day:'numeric',month:'long',year:'numeric'}).format(now);}
  $('print-type').textContent=analysis?.second?'قياس قبلي وبعدي':'قياس واحد';
- $('print-archive-name').textContent=archiveEntry?.title||'';$('print-archive-name').hidden=!archiveEntry?.title;
+ const title=analysis?.type==='real'?($('archive-title').value.trim().slice(0,100)||archiveEntry?.title||''):'';
+ $('print-archive-name').textContent=title;$('print-archive-name').hidden=!title;
  $('print-scope').textContent=($('grade-filter').value||'جميع الصفوف')+'، '+($('section-filter').value||'جميع الفصول');
  $('print-threshold').textContent=visible?pc(visible.threshold):'—';
  $('print-source').textContent=analysis?.type==='demo'?'بيانات تجريبية':'ملخص إجمالي';

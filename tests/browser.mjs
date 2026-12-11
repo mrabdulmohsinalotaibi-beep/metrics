@@ -18,6 +18,10 @@ try{
  await page.screenshot({path:'/tmp/metrics-desktop.png',fullPage:true});
  await page.getByText('ما فيه تحليلات محفوظة.',{exact:false}).waitFor();
  assert.equal(await page.locator('.archive-card').count(),0);
+ await page.getByRole('textbox',{name:'اسم التحليل',exact:true}).fill('  مقارنة الرياضيات للفصل الأول  ');
+ await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
+ assert.equal(await page.locator('#print-archive-name').textContent(),'');
+ assert.equal(await page.locator('.archive-card').count(),0);
  await page.locator('#file0').setInputFiles(new URL('./synthetic.xlsx',import.meta.url).pathname);
  await page.locator('#mode0').waitFor();
  assert.equal(await page.locator('#mode0').inputValue(),'column');
@@ -26,6 +30,8 @@ try{
  assert.equal(await page.locator('#mode1').inputValue(),'percent');
  await page.getByRole('button',{name:/حلّل النتائج/}).click();
  await page.getByText('تحليل محلي',{exact:true}).waitFor();
+ await page.getByRole('heading',{name:'مقارنة الرياضيات للفصل الأول',exact:true}).waitFor();
+ assert.equal(await page.locator('#archive-title').inputValue(),'مقارنة الرياضيات للفصل الأول');
  assert.match(await page.locator('#cohort').textContent(),/اعتمد قابلية المقارنة/);
  await page.locator('#comparable').check();
  assert.match(await page.locator('#cohort').textContent(),/٢ نتيجة مطابقة/);
@@ -39,6 +45,7 @@ try{
  await page.locator('#plan').fill('مراجعة طريقة قراءة المحاور ثم إعادة القياس.');
  const print=await page.pdf({path:process.env.PRINT_SAMPLE||undefined,format:'A4',preferCSSPageSize:true,printBackground:true});assert.ok(print.length>12000);
  assert.match(await page.locator('#print-title').textContent(),/تقرير نتائج القياس/);
+ assert.equal(await page.locator('#print-archive-name').textContent(),'مقارنة الرياضيات للفصل الأول');
  assert.equal(await page.locator('#print-prepared-by').textContent(),'إعداد: أ. صاحب التقرير التجريبي');
  assert.match(await page.locator('#printed-plan').textContent(),/إعادة القياس/);
  assert.match(await page.locator('#print-quality').textContent(),/غير متوفرة/);
@@ -83,13 +90,15 @@ try{
   const load='رقم الطالب,النسبة المئوية,الصف,المهارة\n'+Array.from({length:93},(_,i)=>'DEMO-'+i+','+(50+i%50)+',أول متوسط,مهارة تجريبية '+(i+1)).join('\n');
   await page.locator('#clear').click({trial:true});
   page.once('dialog',d=>d.accept());await page.locator('#clear').click();
+  assert.equal(await page.locator('#archive-title').inputValue(),'');
   await page.locator('#file0').setInputFiles({name:'print-long.csv',mimeType:'text/csv',buffer:Buffer.from(load)});
   await page.locator('#mode0').waitFor();await page.locator('#run').click();
   await page.getByText('تحليل محلي',{exact:true}).waitFor();
+  assert.match(await page.locator('#archive-title').inputValue(),/^تحليل نتائج اختبار /);
   await page.pdf({path:process.env.PRINT_LONG,format:'A4',preferCSSPageSize:true,printBackground:true});
  }
  const mobile=await b.newPage({viewport:{width:390,height:844},isMobile:true,deviceScaleFactor:1,hasTouch:true});
- await mobile.goto(base);await mobile.evaluate(()=>document.fonts.ready);
+ await mobile.goto(base);await mobile.getByRole('textbox',{name:'اسم التحليل',exact:true}).waitFor();await mobile.evaluate(()=>document.fonts.ready);
  assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth),390);
  await mobile.screenshot({path:'/tmp/metrics-mobile.png',fullPage:true});
  assert.deepEqual(errors,[]);

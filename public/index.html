@@ -43,17 +43,18 @@
   </section>
   <section id="import" class="work no-print" aria-labelledby="import-title">
    <div class="section-head"><div><span class="number">01 / INPUT</span><h2 id="import-title">جهّز القياس</h2><p>ملف واحد للتحليل، أو ملفان للقياس القبلي والبعدي.</p></div><div class="archive-entry-actions"><a href="#archive" class="button light">أرشيفي</a><button id="clear" class="button light" type="button">تحليل جديد</button></div></div>
+   <div class="archive-current">
+    <label for="archive-title">اسم التحليل<input id="archive-title" type="text" maxlength="100" aria-describedby="title-help" placeholder="مثل: نتائج الرياضيات للصف الأول المتوسط"></label>
+    <button id="archive-copy" class="button light" type="button" hidden>حفظ كتحليل جديد</button>
+    <p id="title-help">الاسم اختياري، ويظهر في الأرشيف والتقرير. تقدر تعدّله بعد التحليل.</p>
+    <p id="archive-save" role="status" aria-live="polite"></p>
+   </div>
    <div class="files">
     <article class="file-card"><div class="file-head"><div class="tile" aria-hidden="true">١</div><div><h3>القياس الأول</h3><p>كشف درجات أو قياس قبلي</p></div></div><div class="drop" id="drop0"><input type="file" id="file0" accept=".xlsx,.csv,.tsv" aria-label="اختر ملف القياس الأول"><label for="file0"><span>اختر الملف أو اسحبه هنا</span><small dir="ltr">XLSX / CSV / TSV</small></label></div><div id="map0" class="mapping"></div></article>
     <article class="file-card"><div class="file-head"><div class="tile muted" aria-hidden="true">٢</div><div><h3>القياس الثاني <span>اختياري</span></h3><p>قياس بعدي لنفس الطلاب</p></div></div><div class="drop" id="drop1"><input type="file" id="file1" accept=".xlsx,.csv,.tsv" aria-label="اختر ملف القياس الثاني"><label for="file1"><span>اختر الملف أو اسحبه هنا</span><small dir="ltr">XLSX / CSV / TSV</small></label></div><div id="map1" class="mapping"></div></article>
    </div>
-   <div class="import-bottom"><p class="local"><span aria-hidden="true">◆</span> المعالجة على جهازك. لا تُرفع الدرجات ولا تُحفظ تلقائيًا.</p><button id="run" class="button dark" type="button">حلّل النتائج <span aria-hidden="true">←</span></button></div>
+   <div class="import-bottom"><p class="local"><span aria-hidden="true">◆</span> المعالجة والحفظ على جهازك. لا تُرفع الدرجات.</p><button id="run" class="button dark" type="button">حلّل النتائج <span aria-hidden="true">←</span></button></div>
    <p id="notice" class="notice" role="status" aria-live="polite"></p>
-   <div id="archive-current" class="archive-current" hidden>
-    <label for="archive-title">اسم التحليل في الأرشيف<input id="archive-title" type="text" maxlength="100" placeholder="مثل: نتائج الرياضيات للصف الأول المتوسط"></label>
-    <button id="archive-copy" class="button light" type="button">حفظ كتحليل جديد</button>
-    <p id="archive-save" role="status" aria-live="polite"></p>
-   </div>
   </section>
   <section id="analysis" class="work" aria-labelledby="analysis-title">
    <div class="section-head"><div><span class="number">02 / ANALYSIS</span><h2 id="analysis-title">قراءة النتائج</h2><p id="cohort">اختر ملفًا أو شاهد المثال التجريبي.</p></div><span id="source" class="flag">لا يوجد تحليل</span></div>
