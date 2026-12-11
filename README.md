@@ -23,4 +23,4 @@ npx serve dist
 تشغّل `npm run test:auth` اختبار التعيين والدخول والاستعادة ببيانات وبريد اصطناعيين.
 
 ## الاعتمادات
-خط Vazirmatn (SIL OFL 1.1)، ومكتبة read-excel-file (MIT).
+خط IBM Plex Sans Arabic وIBM Plex Sans (SIL OFL 1.1)، ومكتبة read-excel-file (MIT).

@@ -8,7 +8,7 @@ const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inlin
 const headers={'Cache-Control':'private, no-store','Content-Security-Policy':csp,'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Robots-Tag':'noindex, nofollow','Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
 const names={session:'__Host-athat_metrics_session',flow:'__Host-athat_metrics_flow'};
 const id=/^[a-f0-9]{64}$/;
-const publicAssets=new Set(['/style.css','/brand.webp','/icon.webp','/arabic.woff2','/latin.woff2']);
+const publicAssets=new Set(['/style.css','/brand.webp','/icon.webp','/manifest.webmanifest','/apple-touch-icon.png','/install-192.png','/install-512.png','/plex-ar-400.woff2','/plex-ar-500.woff2','/plex-ar-600.woff2','/plex-ar-700.woff2','/plex-latin.woff2']);
 const text=(body,status)=>new Response(body,{status,headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}});
 const bin64=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
 function cookie(req,key){

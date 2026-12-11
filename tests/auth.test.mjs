@@ -27,7 +27,10 @@ test('native owner setup, protected workspace, password only, reset/revoke and l
  assert.equal(first.status,303);assert.equal(first.headers.get('location'),'/login');
  assert.equal((await doReq('/app.js')).status,403);
  assert.equal((await doReq('/style.css')).status,200);
- const login=await doReq('/login');assert.match(await login.text(),/عيّن كلمة المرور لأول مرة/);
+ const login=await doReq('/login');const loginHTML=await login.text();assert.match(loginHTML,/عيّن كلمة المرور لأول مرة/);assert.match(loginHTML,/rel="apple-touch-icon" sizes="180x180"/);
+ const icon=await doReq('/apple-touch-icon.png?v=3');assert.equal(icon.status,200);assert.equal(icon.headers.get('content-type'),'image/png');const bytes=new DataView(await icon.arrayBuffer());assert.equal(bytes.getUint32(16),180);assert.equal(bytes.getUint32(20),180);
+ const manifest=await doReq('/manifest.webmanifest?v=3');assert.equal(manifest.status,200);const app=await manifest.json();assert.equal(app.display,'standalone');assert.equal(app.start_url,'/');assert.deepEqual(app.icons.map(i=>i.sizes),['192x192','512x512']);
+ assert.equal((await doReq('/plex-ar-700.woff2')).headers.get('content-type'),'font/woff2');
  const setupPage=await doReq('/setup');const flow=ck(setupPage);assert.match(setupPage.headers.get('set-cookie'),/Secure; HttpOnly; SameSite=Lax/);
  assert.equal((await doReq('/setup',{cookie:flow,form:{email:'other@example.invalid'}})).status,303);
  assert.equal(mails.length,0);
@@ -46,7 +49,7 @@ test('native owner setup, protected workspace, password only, reset/revoke and l
  assert.notEqual(fields.get('credential').verify,password);
  assert.equal(fields.get('credential').verify.length,64);
  assert.equal((await doReq('/setup/password',{cookie:flow,form:payload})).status,401);
- assert.match(await (await doReq('/',{cookie:session})).text(),/من الدرجات/);
+ const workspace=await (await doReq('/',{cookie:session})).text();assert.match(workspace,/من الدرجات/);assert.match(workspace,/rel="apple-touch-icon" sizes="180x180"/);
  assert.equal((await doReq('/app.js',{cookie:session})).status,200);
  const normal=await doReq('/login',{form:{email:env.OWNER_EMAIL,password}});
  assert.equal(normal.status,303);assert.equal(mails.length,1);

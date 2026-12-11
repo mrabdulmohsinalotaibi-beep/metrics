@@ -17,7 +17,8 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@fontsource-variable/vazirmatn": "^5.3.1",
+    "@fontsource-variable/ibm-plex-sans": "^5.3.1",
+    "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
     "esbuild": "^0.28.2",
     "read-excel-file": "^9.3.26"
   }
