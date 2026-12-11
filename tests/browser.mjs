@@ -16,6 +16,8 @@ try{
  await page.goto(base);await page.getByText('بيانات تجريبية',{exact:true}).waitFor();
  await page.evaluate(()=>document.fonts.ready);
  await page.screenshot({path:'/tmp/metrics-desktop.png',fullPage:true});
+ await page.getByText('ما فيه تحليلات محفوظة.',{exact:false}).waitFor();
+ assert.equal(await page.locator('.archive-card').count(),0);
  await page.locator('#file0').setInputFiles(new URL('./synthetic.xlsx',import.meta.url).pathname);
  await page.locator('#mode0').waitFor();
  assert.equal(await page.locator('#mode0').inputValue(),'column');
@@ -41,6 +43,41 @@ try{
  assert.match(await page.locator('#print-quality').textContent(),/غير متوفرة/);
  assert.match(await page.locator('#print-type').textContent(),/قبلي وبعدي/);
  assert.equal(await page.locator('.report-emblem img').evaluate(img=>img.complete&&img.naturalWidth>0),true);
+ await page.getByText('محفوظ في أرشيف هذا المتصفح.',{exact:true}).waitFor();
+ await page.locator('#archive-title').fill('اختبار مهارة قراءة الرسوم');
+ await page.locator('#threshold').fill('85');
+ await page.locator('#grade-filter').selectOption('أول متوسط');
+ await page.getByRole('heading',{name:'اختبار مهارة قراءة الرسوم',exact:true}).waitFor();
+ await page.getByText('محفوظ في أرشيف هذا المتصفح.',{exact:true}).waitFor();
+ const atRest=await page.evaluate(()=>new Promise((resolve,reject)=>{
+  const req=indexedDB.open('athat-metrics-archive',1);
+  req.onerror=()=>reject(req.error);
+  req.onsuccess=()=>{const db=req.result,r=db.transaction(['entries','reports']).objectStore('reports').getAll();r.onsuccess=()=>{const records=r.result;db.close();resolve(records.map(x=>({keys:Object.keys(x).sort(),blob:x.cipher.byteLength,iv:x.iv.byteLength})));};r.onerror=()=>reject(r.error);};
+ }));
+ assert.deepEqual(atRest[0].keys,['cipher','id','iv']);assert.ok(atRest[0].blob>200);assert.equal(atRest[0].iv,12);
+ await page.reload();await page.getByRole('heading',{name:'اختبار مهارة قراءة الرسوم',exact:true}).waitFor();
+ await page.getByRole('button',{name:'فتح وتعديل'}).click();
+ await page.getByText('مفتوح من الأرشيف. تحفظ التعديلات هنا.',{exact:true}).waitFor();
+ assert.equal(await page.locator('#threshold').inputValue(),'85');
+ assert.equal(await page.locator('#grade-filter').inputValue(),'أول متوسط');
+ assert.match(await page.locator('#plan').inputValue(),/إعادة القياس/);
+ assert.equal(await page.locator('#mode0').inputValue(),'column');
+ assert.equal(await page.locator('#mode1').inputValue(),'percent');
+ assert.match(await page.locator('#cohort').textContent(),/٢ نتيجة مطابقة/);
+ await page.evaluate(()=>{window.print=()=>{window.printedArchive=document.querySelector('#print-archive-name').textContent;};});
+ await page.getByRole('button',{name:'طباعة التحليل',exact:true}).click();
+ await page.waitForFunction(()=>window.printedArchive==='اختبار مهارة قراءة الرسوم');
+ await page.getByRole('button',{name:'حفظ كتحليل جديد'}).click();
+ const copy=page.locator('.archive-card').filter({hasText:'نسخة من اختبار مهارة قراءة الرسوم'});
+ await copy.waitFor();
+ page.once('dialog',d=>d.accept());await copy.getByRole('button',{name:'حذف',exact:true}).click();
+ await copy.waitFor({state:'detached'});
+ await page.reload();
+ await page.getByRole('heading',{name:'اختبار مهارة قراءة الرسوم',exact:true}).waitFor();
+ assert.equal(await page.locator('.archive-card').count(),1);
+ await page.getByRole('button',{name:'فتح وتعديل'}).click();
+ await page.getByText('مفتوح من الأرشيف. تحفظ التعديلات هنا.',{exact:true}).waitFor();
+
  if(process.env.PRINT_LONG){
   const load='رقم الطالب,النسبة المئوية,الصف,المهارة\n'+Array.from({length:93},(_,i)=>'DEMO-'+i+','+(50+i%50)+',أول متوسط,مهارة تجريبية '+(i+1)).join('\n');
   await page.locator('#clear').click({trial:true});

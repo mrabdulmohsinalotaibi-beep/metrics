@@ -1,4 +1,5 @@
 import readWorkbook from 'read-excel-file/browser';
+import {saveArchive,listArchives,loadArchive,removeArchive} from './archive.mjs';
 import {normalize,headerGuess,guessMap,parseNumber,parseDelimited,prepare,pair,mean,groups,distribution,csvCell} from './core.mjs';
 
 const $=s=>document.getElementById(s), nums=new Intl.NumberFormat('ar-SA',{maximumFractionDigits:1});
@@ -7,6 +8,10 @@ function node(tag,text,cls){const e=document.createElement(tag);if(text!==undefi
 const source=[null,null], seq=[0,0];
 const phase=['idle','idle'], remembered=new Map();
 let analysis=null, visible=null;
+let archiveEntry=null, archiveInputs=null, queuedSnapshot=null, archiveTimer, archiveSeq=0, archiveBusy=false;
+let archiveWrites=Promise.resolve();
+const archiveDate = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Riyadh'});
+
 const labelNames={score:'عمود الدرجة',id:'معرّف الطالب',max:'عمود الدرجة العظمى',grade:'الصف',section:'الفصل',skill:'اسم المهارة'};
 const modes=[['','اختر المقياس'],['percent','درجة من ١٠٠ أو قيمة مكتوبة مع ٪'],['fraction','نسبة عشرية من ٠ إلى ١ (مثل ٠٫٨٥)'],['constant','درجة عظمى ثابتة'],['column','الدرجة العظمى في عمود'],['ratio','القيمة مكتوبة درجة / مجموع']];
 function options(select,list,val=''){select.replaceChildren(...list.map(([value,text])=>{const o=node('option',text);o.value=String(value);return o;}));select.value=String(val);}
@@ -144,7 +149,14 @@ function run(){
    if(remembered.size>=12)remembered.delete(remembered.keys().next().value);
    remembered.set(file.signature,values);
   }
-  analysis={type:'real',first,second};setup();
+  const previous=analysis?.type==='real'?workspaceSettings():null;
+  analysis={type:'real',first,second};
+  archiveInputs=structuredClone(source);
+  setup();
+  if(previous)restoreSettings(previous);
+  if(first.rows.length||second?.rows.length)queueArchive(true);
+  else {$('archive-current').hidden=true;}
+
   tell(first.rows.length?'حلّل المرصد البيانات على جهازك. راجع ملخص الجودة قبل اعتماد النتائج.':'ما وجدنا درجات صالحة. راجع مقياس الدرجات وملخص الجودة.');
   $('analysis').scrollIntoView({block:'start'});
  }catch(e){tell(e.message);}
@@ -161,8 +173,11 @@ function sample(move=false){
 }
 function clear(confirm=true){
  if(confirm&&(source.some(Boolean)||analysis?.type==='real')&&!window.confirm('تمسح الملفات والنتائج من هذه الصفحة؟ ملفاتك الأصلية ما تتغيّر.'))return;
+ flushArchive();
+ archiveEntry=null;archiveInputs=null;$('archive-current').hidden=true;$('archive-save').textContent='';
  for(let i=0;i<2;i++){seq[i]++;phase[i]='idle';source[i]=null;$('file'+i).value='';$('map'+i).replaceChildren();}
  analysis=null;visible=null;remembered.clear();resetFilters();tell('');render();
+ void paintArchive();
 }
 function metric(label,value,detail){const e=node('article',undefined,'metric');e.append(node('span',label),node('strong',value),node('small',detail));return e;}
 function qualityDisplay(){
@@ -234,17 +249,131 @@ $('filters').addEventListener('submit',e=>e.preventDefault());
 $('demo').addEventListener('click',()=>{if(!source.some(Boolean)||window.confirm('تستبدل قراءة الملفات بالمثال التجريبي؟'))sample(true);});
 $('clear').addEventListener('click',()=>clear());
 $('run').addEventListener('click',run);
-$('threshold').addEventListener('input',render);
-$('grade-filter').addEventListener('change',()=>{refreshSections();render();});
-$('section-filter').addEventListener('change',render);
-$('comparable').addEventListener('change',render);
+$('threshold').addEventListener('input',()=>{render();queueArchive();});
+$('grade-filter').addEventListener('change',()=>{refreshSections();render();queueArchive();});
+$('section-filter').addEventListener('change',()=>{render();queueArchive();});
+$('comparable').addEventListener('change',()=>{render();queueArchive();});
+$('plan').addEventListener('input',()=>queueArchive());
+$('plan').addEventListener('change',()=>flushArchive());
+$('archive-title').addEventListener('input',()=>queueArchive());
+$('archive-title').addEventListener('change',()=>flushArchive());
+$('archive-copy').addEventListener('click',()=>{
+ if(analysis?.type!=='real'||!archiveEntry)return;
+ flushArchive();
+ const title=($('archive-title').value.trim()||archiveEntry.title||'تحليل النتائج');
+ archiveEntry=null;
+ $('archive-title').value=('نسخة من '+title).slice(0,100);
+ queueArchive(true,true);
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushArchive();});
+window.addEventListener('pagehide',flushArchive);
+
 $('csv').addEventListener('click',exportCsv);
+function workspaceSettings(){
+ return {threshold:$('threshold').value,grade:$('grade-filter').value,section:$('section-filter').value,comparable:$('comparable').checked,plan:$('plan').value};
+}
+function restoreSettings(saved={}){
+ const has=(id,v)=>[...$(id).options].some(o=>o.value===v);
+ const b=Number(saved.threshold);
+ $('threshold').value=saved.threshold!==''&&Number.isFinite(b)&&b>=0&&b<=100?String(b):'80';
+ if(has('grade-filter',saved.grade))$('grade-filter').value=saved.grade;
+ refreshSections();
+ if(has('section-filter',saved.section))$('section-filter').value=saved.section;
+ $('comparable').checked=Boolean(analysis?.second&&saved.comparable);
+ $('plan').value=typeof saved.plan==='string'?saved.plan.slice(0,2500):'';
+ render();
+}
+function queueArchive(immediate=false,keepTitle=false){
+ if(analysis?.type!=='real'||!archiveInputs||!(analysis.first.rows.length||analysis.second?.rows.length))return;
+ if(!archiveEntry){
+  const now=Date.now();
+  const title=keepTitle&&$('archive-title').value.trim()?$('archive-title').value.trim():(analysis.second?'مقارنة قياسين':'تحليل نتائج اختبار')+' '+archiveDate.format(now);
+  archiveEntry={id:crypto.randomUUID(),title,created:now};
+  $('archive-title').value=title;
+ }
+ $('archive-current').hidden=false;
+ const title=$('archive-title').value.trim().slice(0,100)||archiveEntry.title;
+ archiveEntry={...archiveEntry,title,updated:Date.now(),sampleCount:(analysis.second||analysis.first).rows.length,paired:Boolean(analysis.second)};
+ queuedSnapshot={entry:{...archiveEntry},snapshot:{version:1,analysis,source:archiveInputs,settings:workspaceSettings()}};
+ $('archive-save').textContent='جارٍ حفظ التحليل على جهازك…';
+ clearTimeout(archiveTimer);
+ if(immediate)void flushArchive();else archiveTimer=setTimeout(flushArchive,430);
+}
+function flushArchive(){
+ clearTimeout(archiveTimer);
+ if(!queuedSnapshot)return archiveWrites;
+ const {entry,snapshot}=queuedSnapshot;queuedSnapshot=null;
+ archiveWrites=archiveWrites.then(async()=>{
+  try{
+   await saveArchive(entry,snapshot);
+   if(archiveEntry?.id===entry.id&&!queuedSnapshot)$('archive-save').textContent='محفوظ في أرشيف هذا المتصفح.';
+   void paintArchive();
+  }catch(e){
+   if(archiveEntry?.id===entry.id)$('archive-save').textContent=e?.message==='archive too large'?'لم يُحفظ التحليل: حجم البيانات أكبر من سعة الأرشيف لهذا الملف.':'لم يُحفظ التحليل: تعذّر استخدام تخزين هذا المتصفح.';
+  }
+ });
+ return archiveWrites;
+}
+async function paintArchive(){
+ const turn=++archiveSeq, list=$('archive-list'), msg=$('archive-message');
+ try{
+  const records=await listArchives();
+  if(turn!==archiveSeq)return;
+  if(!records.length){list.replaceChildren(node('p','ما فيه تحليلات محفوظة. بعد تحليل ملف حقيقي، يظهر هنا تلقائيًا.','archive-empty'));return;}
+  list.replaceChildren(...records.map(entry=>{
+   const card=node('article',undefined,'archive-card');card.dataset.current=String(archiveEntry?.id===entry.id);
+   const content=node('div'), actions=node('div',undefined,'archive-card-actions');
+   content.append(node('h3',entry.title||'تحليل يتعذّر فتحه'));
+   if(!entry.unreadable)content.append(node('p',n(entry.sampleCount)+' نتيجة، '+(entry.paired?'قياسان':'قياس واحد')+(entry.updated?' · آخر تعديل '+archiveDate.format(entry.updated):'')));
+   if(!entry.unreadable){
+    const open=node('button','فتح وتعديل','button dark'), print=node('button','طباعة التحليل','button light');open.type=print.type='button';
+    open.addEventListener('click',()=>openReport(entry.id));print.addEventListener('click',()=>openReport(entry.id,true));actions.append(open,print);
+   }
+   const del=node('button','حذف','button light archive-danger');del.type='button';del.addEventListener('click',()=>deleteReport(entry.id));actions.append(del);
+   card.append(content,actions);return card;
+  }));
+ }catch{if(turn===archiveSeq){msg.textContent='تعذّر فتح الأرشيف المحلي. تحقق أن التخزين في المتصفح متاح.';}}
+}
+async function openReport(id,print=false){
+ if(archiveBusy)return;archiveBusy=true;
+ const msg=$('archive-message');
+ try{
+  await flushArchive();
+  const {entry,snapshot}=await loadArchive(id);
+  if(snapshot?.version!==1||!Array.isArray(snapshot.source)||snapshot.analysis?.type!=='real'||!Array.isArray(snapshot.analysis.first?.rows))throw Error('archive format');
+  for(let i=0;i<2;i++){
+   seq[i]++;source[i]=snapshot.source[i]??null;phase[i]=source[i]?'ready':'idle';$('file'+i).value='';$('map'+i).replaceChildren();
+   if(source[i])buildMapping(i);
+  }
+  archiveInputs=structuredClone(source);archiveEntry=entry;analysis=snapshot.analysis;
+  setup();restoreSettings(snapshot.settings);
+  $('archive-title').value=entry.title;
+  $('archive-current').hidden=false;$('archive-save').textContent='مفتوح من الأرشيف. تحفظ التعديلات هنا.';
+  tell('رجع التحليل والكشوف المحفوظة. لتغيير الأعمدة أو البيانات، اضغط «حلّل النتائج» بعد التعديل.');
+  msg.textContent='';void paintArchive();
+  if(print){preparePrint();window.print();}
+  else $('import').scrollIntoView({block:'start'});
+ }catch{msg.textContent='تعذّر فتح هذا التحليل المحفوظ.';}
+ finally{archiveBusy=false;}
+}
+async function deleteReport(id){
+ if(archiveBusy||!window.confirm('تحذف هذا التحليل نهائيًا من أرشيف هذا المتصفح؟ ملفات Excel الأصلية لا تتغير.'))return;
+ archiveBusy=true;
+ try{
+  await flushArchive();await removeArchive(id);
+  if(archiveEntry?.id===id)clear(false);
+  $('archive-message').textContent='حُذف التحليل من الأرشيف.';
+  void paintArchive();
+ }catch{$('archive-message').textContent='تعذّر حذف التحليل.';}
+ finally{archiveBusy=false;}
+}
 function preparePrint(){
  const note=$('plan').value.trim(), now=new Date();
  $('printed-plan').textContent=note;$('printed-plan-block').hidden=!note;
  try{$('print-date').textContent=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'}).format(now);}
  catch{$('print-date').textContent=new Intl.DateTimeFormat('ar-SA',{day:'numeric',month:'long',year:'numeric'}).format(now);}
  $('print-type').textContent=analysis?.second?'قياس قبلي وبعدي':'قياس واحد';
+ $('print-archive-name').textContent=archiveEntry?.title||'';$('print-archive-name').hidden=!archiveEntry?.title;
  $('print-scope').textContent=($('grade-filter').value||'جميع الصفوف')+'، '+($('section-filter').value||'جميع الفصول');
  $('print-threshold').textContent=visible?pc(visible.threshold):'—';
  $('print-source').textContent=analysis?.type==='demo'?'بيانات تجريبية':'ملخص إجمالي';
