@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
  <meta charset="utf-8">
- <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  <meta name="robots" content="noindex, nofollow">
  <meta name="theme-color" content="#171c2c">
  <meta name="description" content="مساحة شخصية لتحليل نتائج الاختبارات والقياس التربوي.">
@@ -12,14 +12,21 @@
  <script type="module" src="/app.js"></script>
 </head>
 <body>
+ <a class="skip-workspace no-print" href="#workspace-content">انتقل إلى مساحة العمل</a>
  <header class="top no-print">
   <div class="shell top-inner">
-   <a class="wordmark" href="/" aria-label="مرصد الذات، الصفحة الرئيسية"><span class="mark"><img src="/icon.webp" alt="" width="34" height="34"></span><span><strong>مرصد الذات</strong><small dir="ltr">ATHAT METRICS</small></span></a>
-   <nav aria-label="التنقل"><a href="#import">استيراد</a><a href="#analysis">التحليل</a><a href="#item-studio">جودة الاختبار</a><a href="#report">التقرير</a><a href="#archive">الأرشيف</a></nav>
-   <div class="top-actions"><span class="private"><span aria-hidden="true"></span> مساحة شخصية</span><a class="signout" href="/signout">خروج</a></div>
+   <a class="wordmark" href="#home" aria-label="مرصد الذات، الرئيسية"><span class="mark"><img src="/icon.webp" alt="" width="34" height="34"></span><span><strong>مرصد الذات</strong><small dir="ltr">ATHAT METRICS</small></span></a>
+   <nav class="desktop-workspace-nav" aria-label="أقسام المرصد"><a href="#home" data-destination="home">الرئيسية</a><a href="#import" data-destination="grades">تحليل الدرجات</a><a href="#item-studio" data-destination="item-studio">جودة الاختبار</a><a href="#archive" data-destination="archive">الأرشيف</a></nav>
+   <div class="top-actions"><span class="private"><span aria-hidden="true"></span> مساحة شخصية</span><a class="signout" href="/signout" aria-label="تسجيل الخروج">خروج</a></div>
   </div>
  </header>
- <main class="shell">
+ <nav class="mobile-workspace-nav no-print" aria-label="أقسام المرصد للجوال">
+  <a href="#home" data-destination="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-7 9 7v10H3zM9 20v-6h6v6"/></svg><span>الرئيسية</span></a>
+  <a href="#import" data-destination="grades"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 15v2m4-6v6m4-10v10"/></svg><span>الدرجات</span></a>
+  <a href="#item-studio" data-destination="item-studio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10l3 3v13H4V4h3m1 7 2 2 5-5m-7 9h8"/></svg><span>جودة الاختبار</span></a>
+  <a href="#archive" data-destination="archive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v5H3zm2 5v11h14V9m-9 4h4"/></svg><span>الأرشيف</span></a>
+ </nav>
+ <main id="workspace-content" class="shell" tabindex="-1">
   <header class="report-mast print-only" aria-labelledby="print-title">
    <div class="report-brand">
     <div class="report-emblem"><img src="/brand.webp" alt="شعار مرصد الذات" width="76" height="76"></div>
@@ -32,17 +39,28 @@
     <div><dt>حد الإتقان</dt><dd id="print-threshold"></dd></div>
    </dl>
   </header>
-  <section class="hero no-print" aria-labelledby="title">
-   <div class="hero-copy">
-    <div class="eyebrow"><span></span> مساحة القياس والتقويم</div>
-    <h1 id="title">من الدرجات<br>إلى <em>قرار تربوي.</em></h1>
-    <p>استورد كشوفك كما هي. راجع الأرقام في سياقها، وحدّد أين يبدأ التدخل، ثم تابع التغيّر.</p>
-    <div class="hero-actions"><a href="#import" class="button primary">ابدأ تحليلًا <span aria-hidden="true">←</span></a><button id="demo" class="button secondary" type="button">عرض مثال تجريبي</button><a href="#item-studio" class="button secondary">تحليل جودة الاختبار</a></div>
+  <section id="home" class="workspace-home no-print" data-screen="home" aria-labelledby="home-title">
+   <div class="home-banner">
+    <div><span class="home-badge"><span aria-hidden="true"></span> مساحة القياس والتقويم</span><h1 id="home-title">ماذا تريد أن تحلّل؟</h1><p>اختر القسم حسب الملف اللي عندك. لكل تحليل مسار واضح من الاستيراد إلى التقرير.</p></div>
+    <div class="home-brand" aria-hidden="true"><img src="/brand.webp" width="134" height="134" alt=""></div>
    </div>
-   <div class="hero-art" aria-hidden="true"><div class="matrix"></div><span class="axis axis-one">100</span><span class="axis axis-two">50</span><span class="axis axis-three">00</span><span class="art-caption">MEASUREMENT / EVALUATION</span><div class="art-brand"><img width="228" height="228" src="/brand.webp" alt=""></div><span class="art-index">01 / WORKSPACE</span></div>
+   <div class="workspace-grid">
+    <a class="workspace-card" href="#import"><span class="workspace-icon rose" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4v16h16M8 15v2m4-6v6m4-10v10"/></svg></span><span class="workspace-copy"><strong>تحليل الدرجات</strong><small>عندي كشف درجات أو قياسان قبلي وبعدي.</small></span><span class="workspace-link"><span class="workspace-cta">ابدأ تحليلًا</span> <span aria-hidden="true">←</span></span></a>
+    <a class="workspace-card" href="#item-studio"><span class="workspace-icon violet" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4h10l3 3v13H4V4h3m1 7 2 2 5-5m-7 9h8"/></svg></span><span class="workspace-copy"><strong>جودة الاختبار</strong><small>عندي إجابات الطلاب ومفتاح التصحيح.</small></span><span class="workspace-link"><span class="workspace-cta">حلّل الأسئلة</span> <span aria-hidden="true">←</span></span></a>
+    <a class="workspace-card" href="#archive"><span class="workspace-icon slate" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 4h18v5H3zm2 5v11h14V9m-9 4h4"/></svg></span><span class="workspace-copy"><strong>أرشيف التحليلات</strong><small>أبغى أرجع لتحليل سابق أو أقارن بين فترتين.</small></span><span class="workspace-link"><span class="workspace-cta">افتح الأرشيف</span> <span aria-hidden="true">←</span></span></a>
+   </div>
+   <aside class="home-recent" aria-labelledby="recent-title"><div><h2 id="recent-title">آخر التحليلات</h2><p id="home-sync-status">الأرشيف يتزامن مع حسابك</p></div><div id="recent-list"></div></aside>
   </section>
-  <section id="import" class="work no-print" aria-labelledby="import-title">
-   <div class="section-head"><div><span class="number">01 / INPUT</span><h2 id="import-title">جهّز القياس</h2><p>ملف واحد للتحليل، أو ملفان للقياس القبلي والبعدي.</p></div><div class="archive-entry-actions"><a href="#archive" class="button light">أرشيفي</a><button id="clear" class="button light" type="button">تحليل جديد</button></div></div>
+  <section class="workflow-top no-print" data-screen="grade-steps" aria-label="مراحل تحليل الدرجات">
+   <div class="workflow-caption"><a href="#home">الرئيسية</a><span aria-hidden="true">/</span><span>تحليل الدرجات</span></div>
+   <nav class="workflow-steps" aria-label="خطوات تحليل الدرجات">
+    <a href="#import" data-destination="import"><span>١</span> <strong>الملفات</strong></a>
+    <a href="#analysis" data-destination="analysis"><span>٢</span> <strong>النتائج</strong></a>
+    <a href="#report" data-destination="report"><span>٣</span> <strong>التقرير</strong></a>
+   </nav>
+  </section>
+  <section id="import" data-screen="import" class="work no-print" aria-labelledby="import-title">
+   <div class="section-head"><div><span class="number">01 / INPUT</span><h2 id="import-title">ارفع كشف الدرجات</h2><p>ملف واحد يكفي. أضف ملفًا ثانيًا فقط للقياس القبلي والبعدي.</p></div><div class="archive-entry-actions"><button id="demo" class="button light" type="button">جرّب مثالًا</button><button id="clear" class="button light" type="button">تحليل جديد</button></div></div>
    <div class="archive-current">
     <label for="archive-title">اسم التحليل<input id="archive-title" type="text" maxlength="100" aria-describedby="title-help" placeholder="مثل: نتائج الرياضيات للصف الأول المتوسط"></label>
     <button id="archive-copy" class="button light" type="button" hidden>حفظ كتحليل جديد</button>
@@ -57,7 +75,7 @@
    <div class="import-bottom"><p class="local"><span aria-hidden="true">◆</span> المعالجة على جهازك. يُزامَن أرشيف التحليلات مشفّرًا عبر حسابك.</p><button id="run" class="button dark" type="button">حلّل النتائج <span aria-hidden="true">←</span></button></div>
    <p id="notice" class="notice" role="status" aria-live="polite"></p>
   </section>
-  <section id="analysis" class="work" aria-labelledby="analysis-title">
+  <section id="analysis" data-screen="analysis" class="work" aria-labelledby="analysis-title">
    <div class="section-head"><div><span class="number">02 / ANALYSIS</span><h2 id="analysis-title">قراءة النتائج</h2><p id="cohort">اختر ملفًا أو شاهد المثال التجريبي.</p></div><span id="source" class="flag">لا يوجد تحليل</span></div>
    <form id="filters" class="filters no-print" hidden>
     <label>مستوى الإتقان <span class="small">(٪)</span><input id="threshold" type="number" min="0" max="100" step="1" value="80"></label>
@@ -76,16 +94,17 @@
     <div class="panel advanced-panel" id="paired-panel" hidden><div class="panel-head"><div><h3>كيف تغيّرت النتائج المطابقة؟</h3><p>مقارنة وصفية، لا تعزل أثر التدخل عن الأسباب الأخرى.</p></div></div><div id="paired-detail"></div></div>
     <details class="quality no-print" id="follow-panel" hidden><summary>قائمة متابعة المهارات (المعرّفات لا تظهر في التقارير)</summary><div id="follow-list"></div></details>
    </div>
+   <div class="workflow-next no-print" id="results-next" hidden><a class="button dark" href="#report">انتقل إلى التقرير <span aria-hidden="true">←</span></a></div>
    <details id="quality" class="quality" hidden><summary>مراجعة جودة البيانات</summary><div id="quality-content"></div></details>
   </section>
-  <section id="report" class="work report" aria-labelledby="report-title">
+  <section id="report" data-screen="report" class="work report" aria-labelledby="report-title">
    <div class="section-head"><div><span class="number">03 / ACTION</span><h2 id="report-title">من النتيجة إلى المتابعة</h2><p>مسودة قرار قابلة للتعديل، وتقرير إجمالي بلا أسماء.</p></div><div class="export no-print"><button class="button light" id="csv" type="button" disabled>تصدير CSV</button><button class="button dark" id="pdf" type="button" disabled>طباعة / PDF</button></div></div>
    <div class="report-box" id="action"><p>يظهر المقترح هنا بعد تحليل كشف الدرجات.</p></div>
    <div class="no-print" id="edit-action" hidden><label class="edit-label" for="plan">ملاحظتك أو الإجراء الذي اخترته</label><textarea id="plan" rows="3" maxlength="2500" placeholder="اكتب خطة التدخل، والمدة، وطريقة إعادة القياس."></textarea></div>
    <div id="printed-plan-block" class="print-only report-plan" hidden><h3>الإجراء المدون</h3><p id="printed-plan"></p></div>
    <p class="print-only print-note" id="print-quality" hidden></p>
   </section>
-  <section id="item-studio" class="work" aria-labelledby="item-heading">
+  <section id="item-studio" data-screen="item-studio" class="work" aria-labelledby="item-heading">
    <div class="section-head no-print"><div><span class="number">04 / TEST QUALITY</span><h2 id="item-heading">تحليل جودة الاختبار</h2><p>من إجابات الطلاب إلى صعوبة الأسئلة وتمييزها وثبات الاختبار.</p></div><div class="export"><button id="item-demo" type="button" class="button light">جرّب مثالًا</button><button id="item-clear" type="button" class="button light">تحليل اختبار جديد</button></div></div>
    <div class="panel item-inputs no-print">
     <label for="item-title">اسم تحليل الاختبار<input id="item-title" maxlength="100" placeholder="مثال: جودة اختبار الرياضيات"></label>
@@ -106,7 +125,7 @@
     <div class="panel advanced-panel no-print"><label for="item-detail-select">توزيع اختيارات السؤال<select id="item-detail-select"></select></label><p id="item-detail-note" class="small"></p><div id="item-detail"></div></div>
    </div>
   </section>
-  <section id="archive" class="work no-print" aria-labelledby="archive-heading">
+  <section id="archive" data-screen="archive" class="work no-print" aria-labelledby="archive-heading">
    <div class="section-head"><div><span class="number">05 / ARCHIVE</span><h2 id="archive-heading">أرشيف تحليلاتي</h2><p>تحليلاتك محفوظة محليًا، وتظهر تلقائيًا على الأجهزة المسجّلة بنفس حسابك.</p></div><a class="button light" href="#import">إلى الاستيراد</a></div>
    <section class="sync-box" aria-labelledby="sync-title">
     <h3 id="sync-title">مزامنة الأرشيف التلقائية</h3>

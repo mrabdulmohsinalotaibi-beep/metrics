@@ -34,13 +34,14 @@ const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
 try{
  const first=await (await browser.newContext()).newPage(), second=await (await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})).newPage(), errs=[];
- for(const p of [first,second]){p.on('pageerror',e=>errs.push(e.message));await p.goto(base);}
+ const go=async (page,route)=>{await page.goto(base+'/#'+route);await page.waitForFunction(x=>document.documentElement.dataset.route===x,route);};
+ for(const p of [first,second]){p.on('pageerror',e=>errs.push(e.message));await go(p,p===first?'import':'archive');}
  await first.locator('#archive-title').fill('اختبار مزامنة الدرجات');
  await first.locator('#file0').setInputFiles({name:'sample.csv',mimeType:'text/csv',buffer:Buffer.from('رقم الطالب,النسبة المئوية,الصف,الفصل\nFAKE-STUDENT-A,90,أول متوسط,1\nFAKE-STUDENT-B,72,أول متوسط,1')});
  await first.locator('#mode0').waitFor();
  await first.locator('#run').click();
- await first.locator('.archive-card').first().waitFor();
- await first.getByText('آخر مزامنة:',{exact:false}).waitFor();
+ await go(first,'archive');await first.locator('.archive-card').first().waitFor();
+ await first.waitForFunction(()=>document.querySelector('#sync-status').textContent.includes('آخر مزامنة:'));
  await first.waitForTimeout(1500);
  assert.equal(fields.size,3);
  for(const value of fields.values())if(value instanceof Uint8Array)assert.doesNotMatch(Buffer.from(value).toString('utf8'),/FAKE-STUDENT-A|اختبار مزامنة/);
@@ -50,7 +51,7 @@ try{
  await second.getByText("مفتوح من الأرشيف. تحفظ التعديلات هنا.",{exact:true}).waitFor();
  assert.equal(await second.locator('#archive-title').inputValue(),'اختبار مزامنة الدرجات');
  await second.locator('#archive-title').fill('تعديل من الجهاز الثاني');
- await second.getByText('آخر مزامنة:',{exact:false}).waitFor();
+ await go(second,'archive');await second.waitForFunction(()=>document.querySelector('#sync-status').textContent.includes('آخر مزامنة:'));
  await second.waitForTimeout(1500);
  await first.reload();
  await first.getByRole('heading',{name:'تعديل من الجهاز الثاني'}).waitFor();
@@ -66,7 +67,7 @@ try{
  assert.equal([...fields.values()].filter(x=>x.deleted).length,1);
 
  // Run item analysis on the phone-size context and reopen it from the synced archive.
- await second.getByRole('button',{name:'جرّب مثالًا',exact:true}).click();
+ await go(second,'item-studio');await second.getByRole('button',{name:'جرّب مثالًا',exact:true}).click();
  await second.locator('#item-table table').waitFor();
  assert.equal(await second.locator('#item-table tbody tr').count(),5);
  assert.equal(await second.locator('.archive-card').count(),0);
@@ -83,7 +84,7 @@ try{
  await second.locator('#item-save').click();
  await second.waitForFunction(()=>document.querySelector('#sync-status').textContent.includes('آخر مزامنة:'));
  await second.waitForTimeout(1300);
- await first.reload();
+ await go(first,'archive');await first.reload();
  await first.locator('.archive-card').filter({hasText:'جودة اختبار تجريبي'}).getByRole('button',{name:'فتح وتعديل'}).click();
  await first.getByText('مفتوح من الأرشيف. تقدر تعدّل الاسم',{exact:false}).waitFor();
  assert.equal(await first.locator('#item-note').inputValue(),'مراجعة صياغة الفقرة الثانية');
@@ -113,11 +114,11 @@ try{
    q.onerror=()=>reject(q.error);q.onsuccess=()=>{const db=q.result,t=db.transaction('device','readwrite');t.objectStore('device').put(key,'sync-v2');t.oncomplete=()=>{db.close();resolve();};};
   });
  });
- await legacy.goto(base);
+ await go(legacy,'archive');
  await legacy.getByRole('heading',{name:oldEntry.title,exact:true}).waitFor();
- await legacy.getByText('آخر مزامنة:',{exact:false}).waitFor();
+ await legacy.waitForFunction(()=>document.querySelector('#sync-status').textContent.includes('آخر مزامنة:'));
  assert.ok(fields.has('ms2:h:'+oldId));assert.ok(fields.has('ms3:h:'+oldId));
- await first.reload();await first.getByRole('heading',{name:oldEntry.title,exact:true}).waitFor();
+ await go(first,'archive');await first.reload();await first.getByRole('heading',{name:oldEntry.title,exact:true}).waitFor();
 
  assert.deepEqual(errs,[]);
  const mobile=await (await browser.newContext()).newPage();
@@ -125,7 +126,7 @@ try{
   const u=new URL(route.request().url());
   await route.fulfill({response:await route.fetch({url:base+u.pathname})});
  });
- await mobile.goto('https://metrics.athat.app/');
+ await mobile.goto('https://metrics.athat.app/#import');
  assert.equal(await mobile.evaluate(bridge),true);
  await mobile.evaluate(()=>{
   const {port1,port2}=new MessageChannel();window.nativeMessages=[];
@@ -133,6 +134,7 @@ try{
   window.postMessage('athat-native-v1',location.origin,[port2]);
  });
  await mobile.locator('#demo').click();
+ await mobile.getByRole('link',{name:/انتقل إلى التقرير/}).click();
  await mobile.locator('#csv').click();
  await mobile.locator('#pdf').click();
  await mobile.waitForFunction(()=>window.nativeMessages.some(x=>x.startsWith('csv:'))&&window.nativeMessages.includes('print'));

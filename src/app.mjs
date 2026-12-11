@@ -1,3 +1,4 @@
+import {installWorkspaceNavigation,showWorkspace} from './workspace-nav.mjs';
 import {installSync} from './sync.mjs';
 import {installItems} from './items.mjs';
 import {descriptive,cohortRows,followRows} from './item-core.mjs';
@@ -143,7 +144,7 @@ function run(){
   else {$('archive-copy').hidden=true;}
 
   tell(first.rows.length?'حلّل المرصد البيانات على جهازك. راجع ملخص الجودة قبل اعتماد النتائج.':'ما وجدنا درجات صالحة. راجع مقياس الدرجات وملخص الجودة.');
-  $('analysis').scrollIntoView({block:'start'});
+  showWorkspace('analysis');
  }catch(e){tell(e.message);}
 }
 function sample(move=false){
@@ -154,7 +155,7 @@ function sample(move=false){
   first.push(row);second.push({...row,score:Math.min(100,score+5+(i*13+j*11)%17-(i%9===0?8:0))});
  }
  analysis={type:'demo',first:{rows:first,ignored:{}},second:{rows:second,ignored:{}}};setup();
- if(move)$('analysis').scrollIntoView({block:'start'});
+ if(move)showWorkspace('analysis');
 }
 function clear(confirm=true){
  if(confirm&&(source.some(Boolean)||analysis?.type==='real')&&!window.confirm('تمسح الملفات والنتائج من هذه الصفحة؟ ملفاتك الأصلية ما تتغيّر.'))return;
@@ -177,7 +178,7 @@ function qualityDisplay(){
  if(analysis.second)q.append(node('p','المطابقة تستخدم معرّف الطالب والمهارة إن وُجدت، من دون تخمين الأسماء. تُستخدم تصنيفات الملف الثاني في المقارنة.','small'));
 }
 function render(){
- for(const id of ['filters','visuals','quality','edit-action','advanced-grades'])$(id).hidden=!analysis;
+ for(const id of ['filters','visuals','quality','edit-action','advanced-grades','results-next'])$(id).hidden=!analysis;
  $('pdf').disabled=$('csv').disabled=!analysis;
  if(!analysis){$('cards').replaceChildren();$('action').replaceChildren(node('p','يظهر المقترح هنا بعد تحليل كشف الدرجات.'));$('cohort').textContent='اختر ملفًا أو شاهد المثال التجريبي.';$('source').textContent='لا يوجد تحليل';return;}
  const {first,second,type}=analysis;
@@ -347,7 +348,7 @@ async function paintArchive(){
  try{
   const records=await listArchives();
   if(turn!==archiveSeq)return;
-  fillPeriods(records);
+  fillPeriods(records);paintRecent(records);
   if(!records.length){list.replaceChildren(node('p','ما فيه تحليلات محفوظة. بعد تحليل ملف حقيقي، يظهر هنا تلقائيًا.','archive-empty'));return;}
   list.replaceChildren(...records.map(entry=>{
    const card=node('article',undefined,'archive-card');card.dataset.current=String(archiveEntry?.id===entry.id||items.active(entry.id));
@@ -382,7 +383,7 @@ async function openReport(id,print=false){
   tell('رجع التحليل والكشوف المحفوظة. لتغيير الأعمدة أو البيانات، اضغط «حلّل النتائج» بعد التعديل.');
   msg.textContent='';void paintArchive();
   if(print){document.body.classList.remove('item-printing');preparePrint();window.print();}
-  else $('import').scrollIntoView({block:'start'});
+  else showWorkspace('import');
  }catch{msg.textContent='تعذّر فتح هذا التحليل المحفوظ.';}
  finally{archiveBusy=false;}
 }
@@ -415,6 +416,11 @@ function preparePrint(){
  $('print-quality').hidden=!issues.length;
  $('print-quality').textContent=issues.length?'جودة البيانات في الكشوف المستوردة: سجلات لم تدخل في التحليل ('+issues.join('، ')+').':'';
 }
+function paintRecent(records){
+ const recent=$('recent-list'),entries=records.filter(r=>!r.unreadable).slice(0,3);
+ if(!entries.length){recent.replaceChildren(node('p','ما فيه تحليلات محفوظة حتى الآن.'));return;}
+ recent.replaceChildren(...entries.map(r=>{const b=node('button',r.title,'button light recent-open');b.type='button';b.addEventListener('click',()=>openReport(r.id));return b;}));
+}
 function fillPeriods(records){
  const eligible=records.filter(x=>!x.unreadable&&x.type!=='items');
  $('archive-compare').hidden=eligible.length<2;
@@ -440,4 +446,8 @@ $('period-run').addEventListener('click',async()=>{
 });
 window.addEventListener('beforeprint',preparePrint);
 $('pdf').addEventListener('click',()=>{document.body.classList.remove('item-printing');preparePrint();window.print();});
-sample();
+installWorkspaceNavigation();
+render();
+void paintArchive();
+const syncStatus=$('sync-status'),homeStatus=$('home-sync-status');
+new MutationObserver(()=>{homeStatus.textContent=syncStatus.textContent;}).observe(syncStatus,{childList:true,characterData:true,subtree:true});

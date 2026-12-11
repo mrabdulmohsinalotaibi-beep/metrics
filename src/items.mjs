@@ -1,3 +1,4 @@
+import {showWorkspace} from './workspace-nav.mjs';
 import {prepareItems,analyzeItems} from './item-core.mjs';
 import {csvCell} from './core.mjs';
 import {readTables} from './read-tables.mjs';
@@ -112,6 +113,6 @@ export function installItems({save,onChanged}){
    if(snapshot.version!==1||snapshot.analysis?.type!=='items'||!Array.isArray(d?.key)||!Array.isArray(d?.rows))throw Error('bad item archive');
    generation++;$('answers').value=$('key').value='';current=entry;demo=false;dataset=d;results=analyzeItems(d);
    $('title').value=entry.title;$('note').value=snapshot.settings?.note||'';paint();tell('مفتوح من الأرشيف. تقدر تعدّل الاسم والملاحظات أو تعيد التحليل بملفات أخرى.');
-   if(wantPrint)print();else $('studio').scrollIntoView({block:'start'});
+   if(wantPrint)print();else showWorkspace('item-studio');
   },flush:()=>writing};
 }

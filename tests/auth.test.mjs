@@ -50,7 +50,7 @@ test('native owner setup, protected workspace, password only, reset/revoke and l
  assert.notEqual(fields.get('credential').verify,password);
  assert.equal(fields.get('credential').verify.length,64);
  assert.equal((await doReq('/setup/password',{cookie:flow,form:payload})).status,401);
- const workspace=await (await doReq('/',{cookie:session})).text();assert.match(workspace,/من الدرجات/);assert.match(workspace,/أ\. صاحب التقرير &lt;تجريبي&gt;/);assert.doesNotMatch(workspace,/__METRICS_REPORT_AUTHOR__/);assert.match(workspace,/rel="apple-touch-icon" sizes="180x180"/);
+ const workspace=await (await doReq('/',{cookie:session})).text();assert.match(workspace,/ماذا تريد أن تحلّل/);assert.match(workspace,/أ\. صاحب التقرير &lt;تجريبي&gt;/);assert.doesNotMatch(workspace,/__METRICS_REPORT_AUTHOR__/);assert.match(workspace,/rel="apple-touch-icon" sizes="180x180"/);
  assert.equal((await doReq('/app.js',{cookie:session})).status,200);
  const normal=await doReq('/login',{form:{email:env.OWNER_EMAIL,password}});
  assert.equal(normal.status,303);assert.equal(mails.length,1);
