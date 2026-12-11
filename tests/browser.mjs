@@ -33,7 +33,23 @@ try{
  await page.getByRole('button',{name:'تصدير CSV'}).click();
  const download=await dl;const csv=await readFile(await download.path(),'utf8');
  assert.match(csv,/قراءة الرسوم/);assert.doesNotMatch(csv,/000[78]|PERSONAL-NAME/);
- const print=await page.pdf({format:'A4',printBackground:true});assert.ok(print.length>12000);
+ // The browser's beforeprint handler must include the note even with Ctrl+P.
+ await page.locator('#plan').fill('مراجعة طريقة قراءة المحاور ثم إعادة القياس.');
+ const print=await page.pdf({path:process.env.PRINT_SAMPLE||undefined,format:'A4',preferCSSPageSize:true,printBackground:true});assert.ok(print.length>12000);
+ assert.match(await page.locator('#print-title').textContent(),/تقرير نتائج القياس/);
+ assert.match(await page.locator('#printed-plan').textContent(),/إعادة القياس/);
+ assert.match(await page.locator('#print-quality').textContent(),/غير متوفرة/);
+ assert.match(await page.locator('#print-type').textContent(),/قبلي وبعدي/);
+ assert.equal(await page.locator('.report-emblem img').evaluate(img=>img.complete&&img.naturalWidth>0),true);
+ if(process.env.PRINT_LONG){
+  const load='رقم الطالب,النسبة المئوية,الصف,المهارة\n'+Array.from({length:93},(_,i)=>'DEMO-'+i+','+(50+i%50)+',أول متوسط,مهارة تجريبية '+(i+1)).join('\n');
+  await page.locator('#clear').click({trial:true});
+  page.once('dialog',d=>d.accept());await page.locator('#clear').click();
+  await page.locator('#file0').setInputFiles({name:'print-long.csv',mimeType:'text/csv',buffer:Buffer.from(load)});
+  await page.locator('#mode0').waitFor();await page.locator('#run').click();
+  await page.getByText('تحليل محلي',{exact:true}).waitFor();
+  await page.pdf({path:process.env.PRINT_LONG,format:'A4',preferCSSPageSize:true,printBackground:true});
+ }
  const mobile=await b.newPage({viewport:{width:390,height:844},isMobile:true,deviceScaleFactor:1,hasTouch:true});
  await mobile.goto(base);await mobile.evaluate(()=>document.fonts.ready);
  assert.equal(await mobile.evaluate(()=>document.documentElement.scrollWidth),390);

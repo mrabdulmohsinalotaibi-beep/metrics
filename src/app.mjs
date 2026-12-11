@@ -239,5 +239,22 @@ $('grade-filter').addEventListener('change',()=>{refreshSections();render();});
 $('section-filter').addEventListener('change',render);
 $('comparable').addEventListener('change',render);
 $('csv').addEventListener('click',exportCsv);
-$('pdf').addEventListener('click',()=>{$('printed-plan').textContent=$('plan').value;window.print();});
+function preparePrint(){
+ const note=$('plan').value.trim(), now=new Date();
+ $('printed-plan').textContent=note;$('printed-plan-block').hidden=!note;
+ try{$('print-date').textContent=new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Riyadh'}).format(now);}
+ catch{$('print-date').textContent=new Intl.DateTimeFormat('ar-SA',{day:'numeric',month:'long',year:'numeric'}).format(now);}
+ $('print-type').textContent=analysis?.second?'قياس قبلي وبعدي':'قياس واحد';
+ $('print-scope').textContent=($('grade-filter').value||'جميع الصفوف')+'، '+($('section-filter').value||'جميع الفصول');
+ $('print-threshold').textContent=visible?pc(visible.threshold):'—';
+ $('print-source').textContent=analysis?.type==='demo'?'بيانات تجريبية':'ملخص إجمالي';
+ const issues=[['missing','غير متوفرة'],['invalid','خارج مقياس الدرجة أو غير مقروءة'],['conflict','متعارضة']].flatMap(([k,label])=>{
+  const count=[analysis?.first,analysis?.second].filter(Boolean).reduce((sum,source)=>sum+(source.ignored?.[k]||0),0);
+  return count?[n(count)+' '+label]:[];
+ });
+ $('print-quality').hidden=!issues.length;
+ $('print-quality').textContent=issues.length?'جودة البيانات في الكشوف المستوردة: سجلات لم تدخل في التحليل ('+issues.join('، ')+').':'';
+}
+window.addEventListener('beforeprint',preparePrint);
+$('pdf').addEventListener('click',()=>{preparePrint();window.print();});
 sample();

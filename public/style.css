@@ -23,3 +23,46 @@
 @media(max-width:420px){.auth-page{padding:14px}.auth-card{padding:19px}.top-actions{gap:3px}.signout{padding:5px}.top-actions .private{padding:5px 7px}}
 /* The technical typeface is deliberately kept compact without compressing Arabic shaping. */
 .hero h1,.section-head h2,.metric strong{letter-spacing:normal;font-weight:700}.auth-card h1,.wordmark strong{font-weight:700}
+
+/* Print presentation shares the live calculation, not a separate data pipeline. */
+@media print {
+  @page {size: A4 portrait; margin: 12mm 13mm 13mm}
+  html,body{background:#fff!important;color:#1d2232;font-size:10.15pt;line-height:1.4}
+  .shell{width:100%;max-width:none}
+  .report-mast{display:block;margin:0 0 11pt;border-bottom:1px solid #cec4ce;padding-bottom:10pt;break-inside:avoid}
+  .report-brand{display:flex;align-items:center;gap:12pt;padding:0 0 8pt;border-bottom:2.5pt solid #8f1f40}
+  .report-emblem{background:#faf1f3;border:1px solid #ebdce5;border-radius:12pt;width:62pt;height:62pt;display:grid;place-items:center;flex:none;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .report-emblem img{width:53pt;height:53pt;object-fit:contain}
+  .report-kicker{font-size:10pt;color:#792b48;font-weight:700;margin-bottom:2pt}
+  .report-brand h1{font-size:23pt;font-weight:700;line-height:1.16;letter-spacing:normal}
+  .report-english{direction:ltr;text-align:right;font-size:7.4pt;letter-spacing:.17em;color:#53586e;margin-top:3pt;font-weight:700}
+  .report-meta{margin:8pt 0 0;display:grid;grid-template-columns:1.15fr 1fr 1.45fr .75fr;gap:9pt}
+  .report-meta div{border-inline-start:1px solid #ddd2dc;padding-inline-start:6pt}
+  .report-meta dt{font-size:7.8pt;color:#585c70}
+  .report-meta dd{margin:2pt 0 0;font-size:9.1pt;font-weight:700;overflow-wrap:anywhere}
+  .work{margin:0 0 11pt}
+  .section-head{margin:0 0 5pt;display:block;break-after:avoid-page;page-break-after:avoid}
+  .section-head h2{font-size:15.5pt}
+  .section-head p{font-size:8.5pt;margin-top:2pt}
+  .section-head .number,.section-head .flag,.panel .fine{display:none!important}
+  .cards{gap:5pt;margin:0 0 8pt;grid-template-columns:repeat(4,minmax(0,1fr));break-inside:avoid-page}
+  .metric{min-height:0;padding:5pt 7pt;border-radius:7pt;background:white;box-shadow:none}
+  .metric:nth-child(2){background:#f8edf1;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .metric span{font-size:8.4pt}.metric strong{font-size:16pt;margin-top:1pt}.metric small{font-size:7.5pt}
+  .visuals{display:block}
+  .panel{border-radius:8pt;box-shadow:none;padding:7pt 9pt;margin:0 0 7pt}
+  .visuals .panel:first-child{break-inside:avoid-page}
+  .panel h3{font-size:10.2pt}.panel p{font-size:8pt}
+  .panel-head{margin-bottom:4pt;break-after:avoid-page}
+  .chart{gap:3pt}.bar-row{font-size:8pt;grid-template-columns:50pt 1fr 22pt;gap:5pt}
+  .bar-row .track{height:5pt;border:0.45pt solid #ded1df;background:#f3edf4;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .track i{background:#8b2850;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .table-wrap{overflow:visible}table{font-size:8.7pt;width:100%}th,td{padding:3pt 5pt}
+  th{background:#f4eef3;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  tbody tr{break-inside:avoid;page-break-inside:avoid}thead{display:table-header-group}
+  .report-box{border-inline-start:2pt solid #8f1f40;padding:6pt 9pt;font-size:9.2pt;border-radius:7pt;box-shadow:none}
+  .report-plan{margin:6pt 0 0;padding:5pt 8pt;border:1px solid #dfd4df;border-radius:6pt;break-inside:auto}
+  .report-plan h3{font-size:9.5pt;break-after:avoid-page}.report-plan p{margin-top:2pt;white-space:pre-wrap;overflow-wrap:anywhere}
+  .print-note{font-size:8pt;color:#44485d;margin-top:5pt;break-inside:avoid-page}
+  .report-tail{border-top:1px solid #d2c2d0;padding-top:5pt;display:flex;justify-content:space-between;gap:6pt;color:#4e5164;font-size:8pt;break-inside:avoid-page}
+}

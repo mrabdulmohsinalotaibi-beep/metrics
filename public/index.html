@@ -20,6 +20,18 @@
   </div>
  </header>
  <main class="shell">
+  <header class="report-mast print-only" aria-labelledby="print-title">
+   <div class="report-brand">
+    <div class="report-emblem"><img src="/brand.webp" alt="شعار مرصد الذات" width="76" height="76"></div>
+    <div><p class="report-kicker">مرصد الذات للقياس والتقويم</p><h1 id="print-title">تقرير نتائج القياس</h1><p class="report-english" dir="ltr">ATHAT METRICS</p></div>
+   </div>
+   <dl class="report-meta">
+    <div><dt>تاريخ التقرير</dt><dd id="print-date"></dd></div>
+    <div><dt>نوع القياس</dt><dd id="print-type"></dd></div>
+    <div><dt>نطاق النتائج</dt><dd id="print-scope"></dd></div>
+    <div><dt>حد الإتقان</dt><dd id="print-threshold"></dd></div>
+   </dl>
+  </header>
   <section class="hero no-print" aria-labelledby="title">
    <div class="hero-copy">
     <div class="eyebrow"><span></span> مساحة القياس والتقويم</div>
@@ -57,8 +69,10 @@
    <div class="section-head"><div><span class="number">03 / ACTION</span><h2 id="report-title">من النتيجة إلى المتابعة</h2><p>مسودة قرار قابلة للتعديل، وتقرير إجمالي بلا أسماء.</p></div><div class="export no-print"><button class="button light" id="csv" type="button" disabled>تصدير CSV</button><button class="button dark" id="pdf" type="button" disabled>طباعة / PDF</button></div></div>
    <div class="report-box" id="action"><p>يظهر المقترح هنا بعد تحليل كشف الدرجات.</p></div>
    <div class="no-print" id="edit-action" hidden><label class="edit-label" for="plan">ملاحظتك أو الإجراء الذي اخترته</label><textarea id="plan" rows="3" maxlength="2500" placeholder="اكتب خطة التدخل، والمدة، وطريقة إعادة القياس."></textarea></div>
-   <p id="printed-plan" class="print-only"></p>
+   <div id="printed-plan-block" class="print-only report-plan" hidden><h3>الإجراء المدون</h3><p id="printed-plan"></p></div>
+   <p class="print-only print-note" id="print-quality" hidden></p>
   </section>
+  <footer class="report-tail print-only"><span>مرصد الذات للقياس والتقويم</span><span id="print-source"></span></footer>
  </main>
  <footer class="shell foot no-print"><span>مرصد الذات <b>•</b> أدوات القياس والتقويم</span><span>تصميم للاستخدام الشخصي</span></footer>
 </body>
