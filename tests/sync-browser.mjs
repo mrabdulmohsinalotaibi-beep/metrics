@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {Readable} from 'node:stream';
+import {createRequire} from 'node:module';
+import {syncStorage} from '../sync-store.mjs';
+const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const fields=new Map();
+const storage={
+ async get(k){return Array.isArray(k)?new Map(k.map(x=>[x,structuredClone(fields.get(x))])):structuredClone(fields.get(k));},
+ async put(k,v){if(typeof k==='string')fields.set(k,structuredClone(v));else for(const [x,y] of Object.entries(k))fields.set(x,structuredClone(y));},
+ async delete(k){for(const x of Array.isArray(k)?k:[k])fields.delete(x);},
+ async list({prefix,limit}){return new Map([...fields].filter(([k])=>k.startsWith(prefix)).slice(0,limit));}
+};
+let queue=Promise.resolve(); storage.transaction=fn=>{const result=queue.then(()=>fn(storage));queue=result.catch(()=>{});return result;};
+const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'";
+const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',woff2:'font/woff2'};
+const bridge=await readFile(new URL('../android/bridge.js',import.meta.url),'utf8');
+const server=createServer(async(q,res)=>{
+ try{
+  const url=new URL(q.url,'http://127.0.0.1');
+  if(url.pathname.startsWith('/api/sync/')){
+   const r=new Request('https://metrics-auth.internal'+url.pathname.slice(4),{method:q.method,headers:q.headers,...(q.method==='PUT'?{body:Readable.toWeb(q),duplex:'half'}:{})});
+   const a=await syncStorage(storage,r);res.writeHead(a.status,Object.fromEntries(a.headers));res.end(Buffer.from(await a.arrayBuffer()));return;
+  }
+  const asset=url.pathname==='/'?'index.html':url.pathname.substring(1);
+  const b=await readFile(new URL('../dist/'+asset,import.meta.url));
+  res.writeHead(200,{'Content-Type':types[asset.split('.').at(-1)]||'application/octet-stream','Content-Security-Policy':csp,'Cache-Control':'no-store'});res.end(b);
+ }catch(e){res.writeHead(e.code==='ENOENT'?404:500);res.end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const base='http://127.0.0.1:'+server.address().port;
+const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
+try{
+ const first=await (await browser.newContext()).newPage(), second=await (await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})).newPage(), errs=[];
+ for(const p of [first,second]){p.on('pageerror',e=>errs.push(e.message));await p.goto(base);}
+ await first.locator('#archive-title').fill('اختبار مزامنة الدرجات');
+ await first.locator('#file0').setInputFiles({name:'sample.csv',mimeType:'text/csv',buffer:Buffer.from('رقم الطالب,النسبة المئوية,الصف,الفصل\nFAKE-STUDENT-A,90,أول متوسط,1\nFAKE-STUDENT-B,72,أول متوسط,1')});
+ await first.locator('#mode0').waitFor();
+ await first.locator('#run').click();
+ await first.locator('.archive-card').first().waitFor();
+ assert.equal(fields.size,0);
+ await first.locator('#sync-generate').click();
+ await first.locator("#sync-code-display").waitFor();
+ const code=await first.locator('#sync-code-display').inputValue();
+ assert.match(code,/^[0-9a-f-]{71}$/);
+ await first.locator('#sync-enable').click();
+ await first.getByText('آخر مزامنة:',{exact:false}).waitFor();
+ assert.equal(fields.size,4);
+ for(const value of fields.values())if(value instanceof Uint8Array)assert.doesNotMatch(Buffer.from(value).toString('utf8'),/FAKE-STUDENT-A|اختبار مزامنة/);
+ await second.locator('#sync-code').fill('f'.repeat(64));
+ await second.locator('#sync-link').click();
+ await second.getByText('رمز الربط لا يطابق الأرشيف.',{exact:false}).waitFor();
+ assert.equal(await second.locator('.archive-card').count(),0);
+ await second.locator('#sync-code').fill(code);
+ await second.locator('#sync-link').click();
+ await second.getByRole('heading',{name:'اختبار مزامنة الدرجات'}).waitFor();
+ await second.getByRole('button',{name:'فتح وتعديل'}).click();
+ await second.getByText("مفتوح من الأرشيف. تحفظ التعديلات هنا.",{exact:true}).waitFor();
+ assert.equal(await second.locator('#archive-title').inputValue(),'اختبار مزامنة الدرجات');
+ await second.locator('#archive-title').fill('تعديل من الجهاز الثاني');
+ await second.getByText('آخر مزامنة:',{exact:false}).waitFor();
+ await second.waitForTimeout(1500);
+ await first.reload();
+ await first.getByRole('heading',{name:'تعديل من الجهاز الثاني'}).waitFor();
+ await second.reload();
+ await second.getByRole('heading',{name:'تعديل من الجهاز الثاني'}).waitFor();
+ second.once('dialog',d=>d.accept());
+ await second.getByRole('button',{name:'حذف',exact:true}).click();
+ await second.getByText('ما فيه تحليلات محفوظة.',{exact:false}).waitFor();
+ await second.waitForTimeout(1500);
+ await first.reload();
+ await first.locator('#sync-tools').waitFor();
+ await first.getByText('ما فيه تحليلات محفوظة.',{exact:false}).waitFor();
+ assert.equal([...fields.values()].filter(x=>x.deleted).length,1);
+ assert.deepEqual(errs,[]);
+ const mobile=await (await browser.newContext()).newPage();
+ await mobile.route('https://metrics.athat.app/**',async route=>{
+  const u=new URL(route.request().url());
+  await route.fulfill({response:await route.fetch({url:base+u.pathname})});
+ });
+ await mobile.goto('https://metrics.athat.app/');
+ assert.equal(await mobile.evaluate(bridge),true);
+ await mobile.evaluate(()=>{
+  const {port1,port2}=new MessageChannel();window.nativeMessages=[];
+  port1.onmessage=e=>window.nativeMessages.push(e.data);
+  window.postMessage('athat-native-v1',location.origin,[port2]);
+ });
+ await mobile.locator('#demo').click();
+ await mobile.locator('#csv').click();
+ await mobile.locator('#pdf').click();
+ await mobile.waitForFunction(()=>window.nativeMessages.some(x=>x.startsWith('csv:'))&&window.nativeMessages.includes('print'));
+ assert.match(await mobile.evaluate(()=>new TextDecoder().decode(Uint8Array.from(atob(window.nativeMessages.find(s=>s.startsWith('csv:')).slice(4)),x=>x.charCodeAt(0)))),/ATHAT Metrics/);
+ console.log('Two browser contexts: opt-in, encryption, wrong key, auto sync across reload, edit, deletion; Android bridge: CSV and print');
+}finally{await browser.close();server.close();}

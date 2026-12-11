@@ -2,9 +2,10 @@ import {DurableObject} from 'cloudflare:workers';
 import assets from './embedded.mjs';
 import {handleAuth,lifetime,random} from './auth.mjs';
 import {authView} from './auth-view.mjs';
+import {syncStorage,syncLimit} from './sync-store.mjs';
 
 const origin='https://metrics.athat.app', host='metrics.athat.app';
-const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 const headers={'Cache-Control':'private, no-store','Content-Security-Policy':csp,'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Robots-Tag':'noindex, nofollow','Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
 const names={session:'__Host-athat_metrics_session',flow:'__Host-athat_metrics_flow'};
 const id=/^[a-f0-9]{64}$/;
@@ -45,7 +46,9 @@ function replyAsset(req,path,env){
 export class MetricsAuth extends DurableObject{
  async fetch(r){
   const a=new URL(r.url);
-  if(a.hostname!=='metrics-auth.internal'||r.method!=='POST')return text('Not found',404);
+  if(a.hostname!=='metrics-auth.internal')return text('Not found',404);
+  if(a.pathname.startsWith('/sync/'))return syncStorage(this.ctx.storage,r);
+  if(r.method!=='POST')return text('Not found',404);
   return handleAuth(this.ctx.storage,a.pathname.slice(1),await r.json(),this.env);
  }
 }
@@ -55,6 +58,26 @@ async function call(env,op,args={}){
 }
 async function routes(req,env,u){
  const path=u.pathname,method=req.method;
+ if(/^\/api\/sync\/(?:key|list|record\/[0-9a-f-]{36})$/.test(path)){
+  if(!['GET','PUT','DELETE'].includes(method))return text('Method not allowed',405);
+  const site=req.headers.get('Sec-Fetch-Site'), src=req.headers.get('Origin');
+  if((site&&site!=='same-origin')||(src&&src!==origin)||(method!=='GET'&&src!==origin))return text('غير مصرح.',403);
+  if(method==='PUT'&&req.headers.get('Content-Type')!=='application/octet-stream')return text('Bad type',415);
+  if(Number(req.headers.get('Content-Length'))>syncLimit)return text('Too large',413);
+  const session=cookie(req,'session');
+  if(!session)return text('غير مصرح.',401);
+  const auth=await call(env,'check',{token:session});
+  if(!auth.ok)return text('غير مصرح.',auth.status===503?503:401);
+  const stub=env.AUTH.get(env.AUTH.idFromName('metrics-owner-v1'));
+  const r=await stub.fetch(new Request('https://metrics-auth.internal'+path.slice(4),{
+    method,headers:{'X-Metrics-Revision':req.headers.get('X-Metrics-Revision')??''},
+    ...(method==='PUT'?{body:req.body,duplex:'half'}:{})
+  }));
+  const h=new Headers(headers);
+  h.set('Content-Type',r.headers.get('Content-Type')||'application/octet-stream');
+  if(r.headers.has('X-Metrics-Revision'))h.set('X-Metrics-Revision',r.headers.get('X-Metrics-Revision'));
+  return new Response(r.body,{status:r.status,headers:h});
+ }
  if(!['GET','HEAD','POST'].includes(method))return text('Method not allowed',405);
  if(method!=='POST'&&publicAssets.has(path))return replyAsset(req,path);
  const token=cookie(req,'session');

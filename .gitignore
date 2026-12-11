@@ -3,3 +3,7 @@ dist/
 embedded.mjs
 .env*
 .wrangler/
+
+android/out/
+*.p12
+*.jks

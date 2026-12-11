@@ -58,7 +58,7 @@ try{
  await page.getByRole('heading',{name:'اختبار مهارة قراءة الرسوم',exact:true}).waitFor();
  await page.getByText('محفوظ في أرشيف هذا المتصفح.',{exact:true}).waitFor();
  const atRest=await page.evaluate(()=>new Promise((resolve,reject)=>{
-  const req=indexedDB.open('athat-metrics-archive',1);
+  const req=indexedDB.open('athat-metrics-archive',2);
   req.onerror=()=>reject(req.error);
   req.onsuccess=()=>{const db=req.result,r=db.transaction(['entries','reports']).objectStore('reports').getAll();r.onsuccess=()=>{const records=r.result;db.close();resolve(records.map(x=>({keys:Object.keys(x).sort(),blob:x.cipher.byteLength,iv:x.iv.byteLength})));};r.onerror=()=>reject(r.error);};
  }));

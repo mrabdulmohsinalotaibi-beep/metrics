@@ -1,3 +1,4 @@
+import {installSync} from './sync.mjs';
 import readWorkbook from 'read-excel-file/browser';
 import {saveArchive,listArchives,loadArchive,removeArchive} from './archive.mjs';
 import {normalize,headerGuess,guessMap,parseNumber,parseDelimited,prepare,pair,mean,groups,distribution,csvCell} from './core.mjs';
@@ -10,6 +11,7 @@ const phase=['idle','idle'], remembered=new Map();
 let analysis=null, visible=null;
 let archiveEntry=null, archiveInputs=null, queuedSnapshot=null, archiveTimer, archiveSeq=0, archiveBusy=false;
 let archiveWrites=Promise.resolve();
+const archiveSync=installSync({changed:()=>paintArchive(),activeId:()=>archiveEntry?.id});
 const archiveDate = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Riyadh'});
 
 const labelNames={score:'عمود الدرجة',id:'معرّف الطالب',max:'عمود الدرجة العظمى',grade:'الصف',section:'الفصل',skill:'اسم المهارة'};
@@ -309,6 +311,7 @@ function flushArchive(){
  archiveWrites=archiveWrites.then(async()=>{
   try{
    await saveArchive(entry,snapshot);
+   archiveSync.changed();
    if(archiveEntry?.id===entry.id&&!queuedSnapshot)$('archive-save').textContent='محفوظ في أرشيف هذا المتصفح.';
    void paintArchive();
   }catch(e){
@@ -360,10 +363,10 @@ async function openReport(id,print=false){
  finally{archiveBusy=false;}
 }
 async function deleteReport(id){
- if(archiveBusy||!window.confirm('تحذف هذا التحليل نهائيًا من أرشيف هذا المتصفح؟ ملفات Excel الأصلية لا تتغير.'))return;
+ if(archiveBusy||!window.confirm('تحذف هذا التحليل من الأرشيف؟ إذا كانت المزامنة مفعّلة، ينتقل الحذف إلى أجهزتك الأخرى. ملفات Excel الأصلية لا تتغير.'))return;
  archiveBusy=true;
  try{
-  await flushArchive();await removeArchive(id);
+  await flushArchive();await removeArchive(id);archiveSync.changed();
   if(archiveEntry?.id===id)clear(false);
   $('archive-message').textContent='حُذف التحليل من الأرشيف.';
   void paintArchive();

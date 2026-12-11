@@ -53,7 +53,7 @@
     <article class="file-card"><div class="file-head"><div class="tile" aria-hidden="true">١</div><div><h3>القياس الأول</h3><p>كشف درجات أو قياس قبلي</p></div></div><div class="drop" id="drop0"><input type="file" id="file0" accept=".xlsx,.csv,.tsv" aria-label="اختر ملف القياس الأول"><label for="file0"><span>اختر الملف أو اسحبه هنا</span><small dir="ltr">XLSX / CSV / TSV</small></label></div><div id="map0" class="mapping"></div></article>
     <article class="file-card"><div class="file-head"><div class="tile muted" aria-hidden="true">٢</div><div><h3>القياس الثاني <span>اختياري</span></h3><p>قياس بعدي لنفس الطلاب</p></div></div><div class="drop" id="drop1"><input type="file" id="file1" accept=".xlsx,.csv,.tsv" aria-label="اختر ملف القياس الثاني"><label for="file1"><span>اختر الملف أو اسحبه هنا</span><small dir="ltr">XLSX / CSV / TSV</small></label></div><div id="map1" class="mapping"></div></article>
    </div>
-   <div class="import-bottom"><p class="local"><span aria-hidden="true">◆</span> المعالجة والحفظ على جهازك. لا تُرفع الدرجات.</p><button id="run" class="button dark" type="button">حلّل النتائج <span aria-hidden="true">←</span></button></div>
+   <div class="import-bottom"><p class="local"><span aria-hidden="true">◆</span> المعالجة على جهازك. الأرشيف لا يُرسل إلا مشفّرًا إذا فعّلت المزامنة.</p><button id="run" class="button dark" type="button">حلّل النتائج <span aria-hidden="true">←</span></button></div>
    <p id="notice" class="notice" role="status" aria-live="polite"></p>
   </section>
   <section id="analysis" class="work" aria-labelledby="analysis-title">
@@ -79,7 +79,21 @@
    <p class="print-only print-note" id="print-quality" hidden></p>
   </section>
   <section id="archive" class="work no-print" aria-labelledby="archive-heading">
-   <div class="section-head"><div><span class="number">04 / ARCHIVE</span><h2 id="archive-heading">أرشيف تحليلاتي</h2><p>التحليلات محفوظة في هذا المتصفح فقط. فتح الأرشيف من جهاز أو متصفح آخر لن يعرضها.</p></div><a class="button light" href="#import">إلى الاستيراد</a></div>
+   <div class="section-head"><div><span class="number">04 / ARCHIVE</span><h2 id="archive-heading">أرشيف تحليلاتي</h2><p>التحليلات تُحفظ على جهازك، ويمكنك مزامنتها تلقائيًا بين أجهزتك.</p></div><a class="button light" href="#import">إلى الاستيراد</a></div>
+   <section class="sync-box" aria-labelledby="sync-title">
+    <h3 id="sync-title">مزامنة الأرشيف المشفّرة</h3>
+    <p>بنفس حساب المرصد. فعّلها من جهازك الأول، ثم أدخل رمز الربط مرة واحدة على كل جهاز. لا تشارك الرمز.</p>
+    <div id="sync-start">
+     <button id="sync-generate" class="button light" type="button">إنشاء رمز على الجهاز الأول</button>
+     <div class="sync-fields"><label for="sync-code">عندي رمز ربط<input id="sync-code" type="password" dir="ltr" autocomplete="off" maxlength="100" spellcheck="false"></label><button id="sync-link" class="button dark" type="button">ربط هذا الجهاز</button></div>
+    </div>
+    <div id="sync-generation" hidden>
+     <label for="sync-code-display">انسخ الرمز واحفظه في مكان آمن<input id="sync-code-display" dir="ltr" readonly autocomplete="off" spellcheck="false"></label>
+     <button id="sync-enable" class="button dark" type="button">حفظت الرمز. فعّل المزامنة</button>
+    </div>
+    <div id="sync-tools" hidden><button id="sync-now" class="button light" type="button">زامن الآن</button><button id="sync-disconnect" class="button light" type="button">افصل هذا الجهاز</button></div>
+    <p id="sync-status" role="status" aria-live="polite">المزامنة غير مفعّلة على هذا الجهاز.</p>
+   </section>
    <p class="archive-notice" id="archive-message" role="status" aria-live="polite"></p>
    <div id="archive-list" class="archive-list" aria-label="التحليلات المحفوظة"></div>
   </section>

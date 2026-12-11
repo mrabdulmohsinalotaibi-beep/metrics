@@ -72,3 +72,5 @@
 @media(max-width:530px){.archive-current{grid-template-columns:minmax(0,1fr)}.archive-current p{grid-column:auto}.archive-entry-actions{justify-content:flex-start}.archive-card-actions{width:100%}}
 
 @media print{.report-archive-name{font-size:9.2pt;font-weight:640;color:#33384c;margin-top:3pt;overflow-wrap:anywhere}}
+.sync-box{margin:14px 0;padding:14px;border:1px solid #e5dce5;border-radius:14px;background:#fffcfd;display:grid;gap:8px}
+.sync-box h3,.sync-box p{margin:0}.sync-box p{font-size:.9rem;color:#545468}.sync-fields{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-top:8px}.sync-fields label{flex:1;min-width:155px}.sync-box label{display:grid;gap:4px;font-size:.85rem}.sync-box input{width:100%;max-width:680px;font-family:inherit}.sync-box #sync-code-display{font-family:monospace;margin-bottom:8px}.sync-box #sync-tools .button{margin-inline-end:6px}.sync-box #sync-status{min-height:1.2em}

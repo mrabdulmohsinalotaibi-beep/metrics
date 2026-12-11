@@ -77,3 +77,11 @@ test('OTP and password attempts are limited without revealing the email on send'
  for(let i=0;i<8;i++)assert.equal((await doReq('/login',{form:{email:env.OWNER_EMAIL,password:pw}})).status,401);
  assert.equal((await doReq('/login',{form:{email:env.OWNER_EMAIL,password:pw}})).status,429);
 });
+test('sync route rejects anonymous and cross-origin requests',async()=>{
+ const {env,doReq}=setup();
+ for(const path of ['/api/sync/key','/api/sync/list','/api/sync/record/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa']){
+  assert.equal((await doReq(path)).status,401);
+  const cross=new Request(origin+path,{method:'PUT',headers:{Origin:'https://other.invalid','Sec-Fetch-Site':'cross-site','Content-Type':'application/octet-stream'},body:new Uint8Array(40)});
+  assert.equal((await worker.fetch(cross,env)).status,403);
+ }
+});
