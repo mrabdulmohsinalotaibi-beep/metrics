@@ -1,0 +1,23 @@
+{
+  "name": "athat-metrics",
+  "version": "0.1.0",
+  "description": "Private client-side school assessment workspace for ATHAT",
+  "main": "index.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node --test tests/core.test.mjs",
+    "build": "node build.mjs",
+    "embed": "npm run build && node embed.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/vazirmatn": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "read-excel-file": "^9.3.26"
+  }
+}

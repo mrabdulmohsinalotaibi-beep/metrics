@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="robots" content="noindex, nofollow">
+ <meta name="theme-color" content="#171c2c">
+ <meta name="description" content="مساحة شخصية لتحليل نتائج الاختبارات والقياس التربوي.">
+ <title>مرصد الذات | ATHAT Metrics</title>
+ <link rel="icon" href="/icon.webp">
+ <link rel="stylesheet" href="/style.css">
+ <script type="module" src="/app.js"></script>
+</head>
+<body>
+ <header class="top no-print">
+  <div class="shell top-inner">
+   <a class="wordmark" href="/" aria-label="مرصد الذات، الصفحة الرئيسية"><span class="mark"><img src="/icon.webp" alt="" width="34" height="34"></span><span><strong>مرصد الذات</strong><small dir="ltr">ATHAT METRICS</small></span></a>
+   <nav aria-label="التنقل"><a href="#import">استيراد</a><a href="#analysis">التحليل</a><a href="#report">التقرير</a></nav>
+   <span class="private"><span aria-hidden="true"></span> مساحة شخصية</span>
+  </div>
+ </header>
+ <main class="shell">
+  <section class="hero no-print" aria-labelledby="title">
+   <div class="hero-copy">
+    <div class="eyebrow"><span></span> مساحة القياس والتقويم</div>
+    <h1 id="title">من الدرجات<br>إلى <em>قرار تربوي.</em></h1>
+    <p>استورد كشوفك كما هي. راجع الأرقام في سياقها، وحدّد أين يبدأ التدخل، ثم تابع التغيّر.</p>
+    <div class="hero-actions"><a href="#import" class="button primary">ابدأ تحليلًا <span aria-hidden="true">←</span></a><button id="demo" class="button secondary" type="button">عرض مثال تجريبي</button></div>
+   </div>
+   <div class="hero-art" aria-hidden="true"><div class="matrix"></div><span class="axis axis-one">100</span><span class="axis axis-two">50</span><span class="axis axis-three">00</span><span class="art-caption">MEASUREMENT / EVALUATION</span><div class="art-brand"><img width="228" height="228" src="/brand.webp" alt=""></div><span class="art-index">01 / WORKSPACE</span></div>
+  </section>
+  <section id="import" class="work no-print" aria-labelledby="import-title">
+   <div class="section-head"><div><span class="number">01 / INPUT</span><h2 id="import-title">جهّز القياس</h2><p>ملف واحد للتحليل، أو ملفان للقياس القبلي والبعدي.</p></div><button id="clear" class="button light" type="button">مسح البيانات</button></div>
+   <div class="files">
+    <article class="file-card"><div class="file-head"><div class="tile" aria-hidden="true">١</div><div><h3>القياس الأول</h3><p>كشف درجات أو قياس قبلي</p></div></div><div class="drop" id="drop0"><input type="file" id="file0" accept=".xlsx,.csv,.tsv" aria-label="اختر ملف القياس الأول"><label for="file0"><span>اختر الملف أو اسحبه هنا</span><small dir="ltr">XLSX / CSV / TSV</small></label></div><div id="map0" class="mapping"></div></article>
+    <article class="file-card"><div class="file-head"><div class="tile muted" aria-hidden="true">٢</div><div><h3>القياس الثاني <span>اختياري</span></h3><p>قياس بعدي لنفس الطلاب</p></div></div><div class="drop" id="drop1"><input type="file" id="file1" accept=".xlsx,.csv,.tsv" aria-label="اختر ملف القياس الثاني"><label for="file1"><span>اختر الملف أو اسحبه هنا</span><small dir="ltr">XLSX / CSV / TSV</small></label></div><div id="map1" class="mapping"></div></article>
+   </div>
+   <div class="import-bottom"><p class="local"><span aria-hidden="true">◆</span> المعالجة على جهازك. لا تُرفع الدرجات ولا تُحفظ تلقائيًا.</p><button id="run" class="button dark" type="button">حلّل النتائج <span aria-hidden="true">←</span></button></div>
+   <p id="notice" class="notice" role="status" aria-live="polite"></p>
+  </section>
+  <section id="analysis" class="work" aria-labelledby="analysis-title">
+   <div class="section-head"><div><span class="number">02 / ANALYSIS</span><h2 id="analysis-title">قراءة النتائج</h2><p id="cohort">اختر ملفًا أو شاهد المثال التجريبي.</p></div><span id="source" class="flag">لا يوجد تحليل</span></div>
+   <form id="filters" class="filters no-print" hidden>
+    <label>مستوى الإتقان <span class="small">(٪)</span><input id="threshold" type="number" min="0" max="100" step="1" value="80"></label>
+    <label>الصف<select id="grade-filter"></select></label>
+    <label>الفصل<select id="section-filter"></select></label>
+    <label id="compare-check" class="checkbox" hidden><input id="comparable" type="checkbox"> القياسان يقيسان نفس المهارة أو الاختبار القابل للمقارنة</label>
+   </form>
+   <div id="cards" class="cards"></div>
+   <div id="visuals" class="visuals" hidden>
+    <div class="panel"><div class="panel-head"><div><h3>توزيع الدرجات</h3><p>عدد النتائج في كل نطاق</p></div><span class="fine">٪</span></div><div id="chart" class="chart"></div></div>
+    <div class="panel"><div class="panel-head"><div><h3 id="group-title">مستويات الإتقان</h3><p>من الأقل إلى الأعلى حسب الحد المحدد</p></div><span class="fine">جدول</span></div><div id="groups"></div></div>
+   </div>
+   <details id="quality" class="quality" hidden><summary>مراجعة جودة البيانات</summary><div id="quality-content"></div></details>
+  </section>
+  <section id="report" class="work report" aria-labelledby="report-title">
+   <div class="section-head"><div><span class="number">03 / ACTION</span><h2 id="report-title">من النتيجة إلى المتابعة</h2><p>مسودة قرار قابلة للتعديل، وتقرير إجمالي بلا أسماء.</p></div><div class="export no-print"><button class="button light" id="csv" type="button" disabled>تصدير CSV</button><button class="button dark" id="pdf" type="button" disabled>طباعة / PDF</button></div></div>
+   <div class="report-box" id="action"><p>يظهر المقترح هنا بعد تحليل كشف الدرجات.</p></div>
+   <div class="no-print" id="edit-action" hidden><label class="edit-label" for="plan">ملاحظتك أو الإجراء الذي اخترته</label><textarea id="plan" rows="3" maxlength="2500" placeholder="اكتب خطة التدخل، والمدة، وطريقة إعادة القياس."></textarea></div>
+   <p id="printed-plan" class="print-only"></p>
+  </section>
+ </main>
+ <footer class="shell foot no-print"><span>مرصد الذات <b>•</b> أدوات القياس والتقويم</span><span>تصميم للاستخدام الشخصي</span></footer>
+</body>
+</html>

@@ -1,0 +1,243 @@
+import readWorkbook from 'read-excel-file/browser';
+import {normalize,headerGuess,guessMap,parseNumber,parseDelimited,prepare,pair,mean,groups,distribution,csvCell} from './core.mjs';
+
+const $=s=>document.getElementById(s), nums=new Intl.NumberFormat('ar-SA',{maximumFractionDigits:1});
+const n=v=>v===null||v===undefined?'—':nums.format(v), pc=v=>v===null||v===undefined?'—':n(v)+'٪';
+function node(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
+const source=[null,null], seq=[0,0];
+const phase=['idle','idle'], remembered=new Map();
+let analysis=null, visible=null;
+const labelNames={score:'عمود الدرجة',id:'معرّف الطالب',max:'عمود الدرجة العظمى',grade:'الصف',section:'الفصل',skill:'اسم المهارة'};
+const modes=[['','اختر المقياس'],['percent','درجة من ١٠٠ أو قيمة مكتوبة مع ٪'],['fraction','نسبة عشرية من ٠ إلى ١ (مثل ٠٫٨٥)'],['constant','درجة عظمى ثابتة'],['column','الدرجة العظمى في عمود'],['ratio','القيمة مكتوبة درجة / مجموع']];
+function options(select,list,val=''){select.replaceChildren(...list.map(([value,text])=>{const o=node('option',text);o.value=String(value);return o;}));select.value=String(val);}
+function field(root,label,id,list,chosen){const l=node('label',label),s=node('select');s.id=id;l.htmlFor=id;options(s,list,chosen);l.append(s);root.append(l);return s;}
+function tell(message){$('notice').textContent=message;}
+function zipCheck(buffer){
+ const v=new DataView(buffer);let e=-1;
+ for(let i=v.byteLength-22;i>=Math.max(0,v.byteLength-65557);i--)if(v.getUint32(i,true)===0x06054b50&&i+22+v.getUint16(i+20,true)===v.byteLength){e=i;break;}
+ if(e<0)throw Error('ما قدرنا نقرأ ملف Excel. تأكد أنه XLSX غير محمي بكلمة مرور.');
+ const total=v.getUint16(e+10,true);let off=v.getUint32(e+16,true),size=0;
+ if(total>1000||v.getUint16(e+4,true)!==0||v.getUint16(e+6,true)!==0)throw Error('بنية ملف Excel غير مدعومة.');
+ for(let j=0;j<total;j++){
+  if(off+46>e||v.getUint32(off,true)!==0x02014b50)throw Error('محتوى ملف Excel غير مكتمل.');
+  size+=v.getUint32(off+24,true);
+  if(size>70*1024*1024)throw Error('محتوى ملف Excel كبير جدًا بعد فك الضغط.');
+  off+=46+v.getUint16(off+28,true)+v.getUint16(off+30,true)+v.getUint16(off+32,true);
+ }
+}
+function checkRows(rows){
+ if(rows.length>50000||rows.some(r=>r.length>300))throw Error('يقبل المرصد حتى ٥٠ ألف صف و٣٠٠ عمود لكل ورقة.');
+ if(!rows.some(r=>r.some(v=>v!==null&&normalize(v))))throw Error('هذه الورقة فارغة. اختر ورقة فيها بيانات.');
+}
+async function fileChanged(i,file){
+ if(!file)return;
+ const run=++seq[i];source[i]=null;phase[i]='loading';
+ if(analysis?.type==='demo'){analysis=null;resetFilters();render();}
+ $('map'+i).replaceChildren(node('p','جارٍ قراءة الملف على جهازك…'));
+ try{
+  if(file.size>12*1024*1024)throw Error('الحد الأقصى لحجم الملف ١٢ ميغابايت.');
+  const extension=file.name.split('.').at(-1).toLowerCase();
+  let sheets;
+  if(extension==='xlsx'){const data=await file.arrayBuffer();zipCheck(data);sheets=await readWorkbook(data);}
+  else if(extension==='csv'||extension==='tsv'){
+   const str=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+   sheets=[{sheet:'كشف البيانات',data:parseDelimited(str)}];
+  }else throw Error('صيغة الملف غير مدعومة. اختر XLSX أو CSV أو TSV.');
+  if(run!==seq[i])return;
+  if(!sheets.length)throw Error('الملف ما يحتوي على أوراق.');
+  const picked=sheets.findIndex(s=>s.data.length>1&&s.data.some(row=>row.filter(v=>v!==null&&normalize(v)).length>1));
+  source[i]={name:file.name,sheets,sheet:Math.max(0,picked),mapping:null};
+  phase[i]='ready';buildMapping(i);
+  tell('راجع الأعمدة المقترحة، ثم اضغط «حلّل النتائج».');
+ }catch(e){
+  if(run!==seq[i])return;
+  phase[i]='failed';
+  $('map'+i).replaceChildren(node('p',e instanceof TypeError?'تعذّرت قراءة الملف. إذا كان CSV، احفظه بترميز UTF-8.':String(e.message||'تعذّرت قراءة الملف.'),'notice'));
+  $('map'+i).append(removeButton(i));
+  tell('ما أُضيف الملف إلى التحليل.');
+ }
+}
+function removeButton(i){
+ const b=node('button','إزالة الملف','button light');b.type='button';b.addEventListener('click',()=>{
+  seq[i]++;phase[i]='idle';source[i]=null;$('file'+i).value='';$('map'+i).replaceChildren();
+  if(analysis?.type==='real'){analysis=null;resetFilters();render();}
+  tell('');
+ });return b;
+}
+function buildMapping(i){
+ const s=source[i], root=$('map'+i), rows=s.sheets[s.sheet].data;
+ root.replaceChildren(node('p',s.name,'filename'),removeButton(i));
+ if(s.sheets.length>1){
+  const sl=field(root,'ورقة العمل','sheet'+i,s.sheets.map((q,num)=>[num,normalize(q.sheet).slice(0,75)]),s.sheet);
+  sl.addEventListener('change',()=>{s.sheet=Number(sl.value);s.mapping=null;buildMapping(i);});
+ }
+ try{checkRows(rows);}catch(e){s.mapping=null;root.append(node('p',e.message,'notice'));return;}
+ const m=s.mapping??{header:headerGuess(rows)};
+ const headerField=field(root,'رقم صف العناوين','header'+i,rows.slice(0,Math.min(100,rows.length)).map((row,j)=>[j,'صف '+n(j+1)+(j===m.header?' (محدد)':'')]),m.header);
+ headerField.addEventListener('change',()=>{s.mapping={header:Number(headerField.value)};buildMapping(i);});
+ const headers=rows[m.header]??[];s.signature=JSON.stringify(headers.map(v=>normalize(v).slice(0,100)));
+ const choices=[['','غير محدد'],...headers.map((v,j)=>[j,(normalize(v).slice(0,72)||('عمود '+n(j+1)))+' · '+n(j+1)])];
+ if(m.score===undefined){
+  Object.assign(m,guessMap(headers));
+  const column=m.score===''?[]:rows.slice(m.header+1).map(r=>r[Number(m.score)]).filter(v=>normalize(v)).slice(0,60);
+  const looksFraction=column.length>0&&column.every(v=>{const p=parseNumber(v);return p&&!p.pct&&p.value>=0&&p.value<=1;})&&column.some(v=>parseNumber(v).value%1!==0);
+  if(m.max!=='')m.mode='column';
+  else if(column.length&&column.every(v=>parseNumber(v)?.pct))m.mode='percent';
+  else if(column.length&&column.every(v=>typeof v==='string'&&v.includes('/')))m.mode='ratio';
+  else if(!looksFraction&&/(النسبة|نسبة|%|٪|percent)/i.test(normalize(headers[Number(m.score)])))m.mode='percent';
+  else m.mode='';
+  m.constant='';
+  if(remembered.has(s.signature))Object.assign(m,remembered.get(s.signature));
+ }
+ s.mapping=m;const grid=node('div',undefined,'mapping-grid');root.append(grid);
+ const attach=(p,k,choice)=>{const e=field(p,labelNames[k],k+i,choices,choice);e.addEventListener('change',()=>{m[k]=e.value;});return e;};
+ attach(grid,'score',m.score);attach(grid,'id',m.id);
+ const mode=field(grid,'مقياس الدرجة','mode'+i,modes,m.mode);
+ const limit=node('div');grid.append(limit);
+ function sync(){
+  limit.replaceChildren();
+  if(m.mode==='column')attach(limit,'max',m.max);
+  if(m.mode==='constant'){
+   const l=node('label','الدرجة العظمى الثابتة'),f=node('input');f.id='constant'+i;l.htmlFor=f.id;f.type='text';f.inputMode='decimal';f.value=m.constant;f.addEventListener('input',()=>{m.constant=f.value;});l.append(f);limit.append(l);
+  }
+ }
+ mode.addEventListener('change',()=>{m.mode=mode.value;sync();});sync();
+ const detail=node('details');detail.append(node('summary','الصف والفصل والمهارة (اختياري)'));
+ const second=node('div',undefined,'mapping-grid');for(const k of ['grade','section','skill'])attach(second,k,m[k]);detail.append(second);root.append(detail);
+}
+function fromFile(s){
+ if(!s?.mapping)throw Error('اختر ورقة فيها درجات وحدد الأعمدة.');
+ const m=s.mapping;
+ if(!m.mode)throw Error('حدّد مقياس الدرجة. المرصد ما يخمّن الدرجة العظمى.');
+ if(m.mode==='column'&&m.max==='')throw Error('حدّد عمود الدرجة العظمى.');
+ if(m.mode==='constant'){const x=parseNumber(m.constant);if(!x||x.pct||x.value<=0)throw Error('أدخل درجة عظمى صالحة.');}
+ if(m.score!==''&&m.score===m.id)throw Error('اختر عمودًا مختلفًا لمعرّف الطالب.');
+ return prepare(s.sheets[s.sheet].data,m);
+}
+function resetFilters(){
+ options($('grade-filter'),[['','جميع الصفوف']]);
+ options($('section-filter'),[['','جميع الفصول']]);
+ $('threshold').value='80';$('comparable').checked=false;$('plan').value='';
+}
+function unique(a,key){return [...new Set(a.map(r=>r[key]).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'ar',{numeric:true}));}
+function setup(){
+ resetFilters();
+ const ref=(analysis.second||analysis.first).rows;
+ options($('grade-filter'),[['','جميع الصفوف'],...unique(ref,'grade').map(v=>[v,v])]);
+ refreshSections();
+ $('comparable').checked=analysis.type==='demo'&&!!analysis.second;
+ render();
+}
+function refreshSections(){
+ if(!analysis)return;
+ const rows=(analysis.second||analysis.first).rows.filter(r=>!$('grade-filter').value||r.grade===$('grade-filter').value);
+ options($('section-filter'),[['','جميع الفصول'],...unique(rows,'section').map(v=>[v,v])]);
+}
+function run(){
+ try{
+  if(phase.includes('loading'))throw Error('انتظر حتى تكتمل قراءة الملف.');
+  if(phase.includes('failed'))throw Error('صحح الملف الذي تعذرت قراءته أو أزله قبل التحليل.');
+  if(!source[0])throw Error('اختر ملف القياس الأول قبل بدء التحليل.');
+  const first=fromFile(source[0]),second=source[1]?fromFile(source[1]):null;
+  for(const file of source.filter(Boolean)){
+   const {header,...values}=file.mapping;
+   if(remembered.size>=12)remembered.delete(remembered.keys().next().value);
+   remembered.set(file.signature,values);
+  }
+  analysis={type:'real',first,second};setup();
+  tell(first.rows.length?'حلّل المرصد البيانات على جهازك. راجع ملخص الجودة قبل اعتماد النتائج.':'ما وجدنا درجات صالحة. راجع مقياس الدرجات وملخص الجودة.');
+  $('analysis').scrollIntoView({block:'start'});
+ }catch(e){tell(e.message);}
+}
+function sample(move=false){
+ clear(false);const first=[],second=[],skills=['قراءة الرسوم البيانية','حل المسائل اللفظية','العمليات على الكسور','استخراج المعلومات'];
+ for(let i=0;i<30;i++)for(let j=0;j<skills.length;j++){
+  const score=Math.min(98,39+j*7+(i*17+j*7)%37);
+  const row={id:'DEMO-'+(i+1),grade:i<15?'أول متوسط':'ثاني متوسط',section:i%2?'٢':'١',skill:skills[j],score};
+  first.push(row);second.push({...row,score:Math.min(100,score+5+(i*13+j*11)%17-(i%9===0?8:0))});
+ }
+ analysis={type:'demo',first:{rows:first,ignored:{}},second:{rows:second,ignored:{}}};setup();
+ if(move)$('analysis').scrollIntoView({block:'start'});
+}
+function clear(confirm=true){
+ if(confirm&&(source.some(Boolean)||analysis?.type==='real')&&!window.confirm('تمسح الملفات والنتائج من هذه الصفحة؟ ملفاتك الأصلية ما تتغيّر.'))return;
+ for(let i=0;i<2;i++){seq[i]++;phase[i]='idle';source[i]=null;$('file'+i).value='';$('map'+i).replaceChildren();}
+ analysis=null;visible=null;remembered.clear();resetFilters();tell('');render();
+}
+function metric(label,value,detail){const e=node('article',undefined,'metric');e.append(node('span',label),node('strong',value),node('small',detail));return e;}
+function qualityDisplay(){
+ const q=$('quality-content');q.replaceChildren();
+ const stats={blank:'صفوف فارغة',summary:'صفوف إجماليات',missing:'درجات غير متوفرة',invalid:'درجات غير صالحة للمقياس',duplicates:'تكرارات مطابقة استُبعدت',conflict:'صفوف متعارضة استُبعدت',withoutId:'نتائج بلا معرّف (خارج المطابقة)'};
+ [analysis.first,analysis.second].filter(Boolean).forEach((part,i)=>{
+  q.append(node('h3',i?'القياس الثاني':'القياس الأول'));const ul=node('ul');
+  ul.append(node('li',n(part.rows.length)+' نتيجة صالحة'));
+  for(const [k,v] of Object.entries(part.ignored))if(v)ul.append(node('li',n(v)+' '+stats[k]));
+  q.append(ul);
+ });
+ if(analysis.second)q.append(node('p','المطابقة تستخدم معرّف الطالب والمهارة إن وُجدت، من دون تخمين الأسماء. تُستخدم تصنيفات الملف الثاني في المقارنة.','small'));
+}
+function render(){
+ for(const id of ['filters','visuals','quality','edit-action'])$(id).hidden=!analysis;
+ $('pdf').disabled=$('csv').disabled=!analysis;
+ if(!analysis){$('cards').replaceChildren();$('action').replaceChildren(node('p','يظهر المقترح هنا بعد تحليل كشف الدرجات.'));$('cohort').textContent='اختر ملفًا أو شاهد المثال التجريبي.';$('source').textContent='لا يوجد تحليل';return;}
+ const {first,second,type}=analysis;
+ const limit=$('threshold').valueAsNumber;
+ const threshold=Number.isFinite(limit)?Math.min(100,Math.max(0,limit)):80;
+ const g=$('grade-filter').value,c=$('section-filter').value;
+ const inFilter=r=>(!g||r.grade===g)&&(!c||r.section===c);
+ const ref=(second||first).rows.filter(inFilter);
+ const match=second?pair(first.rows,ref):[];
+ const percent=ref.length?ref.filter(r=>r.score>=threshold).length/ref.length*100:null;
+ const comparable=!!second&&$('comparable').checked;
+ $('compare-check').hidden=!second;
+ $('source').textContent=type==='demo'?'بيانات تجريبية':'تحليل محلي';
+ $('cohort').textContent=second?(comparable&&match.length?'المقارنة مبنية على '+n(match.length)+' نتيجة مطابقة. التوزيع والإتقان يعرضان القياس الثاني.':'التوزيع والإتقان للقياس الثاني. '+(match.length?'اعتمد قابلية المقارنة لإظهار الفرق.':'لا توجد نتائج مشتركة بمعرّف صالح.')):'درجات الملف الأول بعد استبعاد القيم غير الصالحة.';
+ const studentCount=new Set(ref.filter(r=>r.id).map(r=>r.id)).size;
+ const delta=comparable&&match.length?mean(match.map(r=>({score:r.delta}))):null;
+ const group=groups(ref,threshold);
+ visible={ref,group,delta,threshold,comparable};
+ $('cards').replaceChildren(metric('النتائج الصالحة',n(ref.length),studentCount?n(studentCount)+' معرّفًا مختلفًا':'عدد الدرجات المتاحة'),metric('متوسط الدرجة',pc(mean(ref)),'من ١٠٠ بعد توحيد المقياس'),metric('نسبة الإتقان',pc(percent),'الحد '+pc(threshold)),metric(second?'متوسط الفرق':'دون حد الإتقان',second?(delta===null?'—':(delta>0?'+':'')+n(delta)):n(ref.filter(r=>r.score<threshold).length),second?(delta===null?'غير معتمد أو غير متاح':'نقطة مئوية، للمطابقين فقط'):'عدد النتائج'));
+ const ds=distribution(ref), peak=Math.max(1,...ds.map(d=>d.n));
+ $('chart').replaceChildren(...ds.map(x=>{const row=node('div',undefined,'bar-row'),track=node('div',undefined,'track'),fill=node('i');fill.style.width=(x.n/peak*100)+'%';track.append(fill);row.append(node('span',x.label),track,node('span',n(x.n)));return row;}));
+ $('group-title').textContent=ref.some(r=>r.skill)?'إتقان المهارات':'الإتقان حسب المجموعة';
+ const wrap=node('div',undefined,'table-wrap'),tbl=node('table'),thead=node('thead'),tbody=node('tbody'),tr=node('tr');
+ for(const h of ['المجموعة / المهارة','النتائج','المتوسط','الإتقان']){const th=node('th',h);th.scope='col';tr.append(th);}
+ thead.append(tr);tbl.append(thead,tbody);wrap.append(tbl);
+ for(const item of group){const row=node('tr');for(const v of [item.name,n(item.n),pc(item.average),pc(item.mastery/item.n*100)])row.append(node('td',v));tbody.append(row);}
+ $('groups').replaceChildren(group.length?wrap:node('p','ما فيه نتائج صالحة ضمن الاختيار.'));
+ qualityDisplay();
+ const action=$('action');action.replaceChildren();
+ if(!ref.length)action.append(node('p','لا توجد نتائج في الاختيار الحالي. راجع ملخص الجودة أو غيّر المرشحات.'));
+ else if(!ref.some(r=>r.skill))action.append(node('p','هذا الكشف لا يحتوي على مهارات محددة. استخدم النتيجة لتحديد مجموعة المتابعة، ولا تنسب الضعف إلى مهارة بعينها.'));
+ else{
+  const worst=groups(ref.filter(r=>r.skill),threshold).find(x=>x.mastery<x.n);
+  if(worst)action.append(node('strong','مرشّح للمراجعة: '+worst.name),node('p','بلغ الإتقان '+n(worst.mastery)+' من '+n(worst.n)+'. راجع أمثلة من الإجابات، وحدّد تدريبًا قصيرًا، ثم أعد القياس بأداة تقيس المهارة نفسها. هذا اقتراح للمراجعة، وليس حكمًا على الطلاب.'));
+  else action.append(node('p','النتائج المسجلة للمهارات بلغت الحد المحدد. راجع الحالات غير المرصودة في ملخص الجودة قبل التعميم.'));
+ }
+ if(second&&comparable&&match.length)action.append(node('p','الفرق وصفي ولا يثبت أن التدخل هو سبب التغيّر.','small'));
+}
+function exportCsv(){
+ if(!visible)return;
+ const rows=[['ATHAT Metrics',analysis.type==='demo'?'بيانات تجريبية':'ملخص محلي'],['حد الإتقان',visible.threshold],['الصف',$('grade-filter').value||'الكل'],['الفصل',$('section-filter').value||'الكل'],['المجموعة / المهارة','عدد النتائج','المتوسط من 100','نسبة الإتقان من 100'],...visible.group.map(x=>[x.name,x.n,Math.round(x.average*100)/100,Math.round(x.mastery/x.n*10000)/100])];
+ if(visible.delta!==null)rows.push(['متوسط الفرق للمطابقين (نقطة مئوية)',Math.round(visible.delta*100)/100]);
+ const blob=new Blob(['\ufeff',rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob);
+ const a=node('a');a.href=url;a.download='athat-metrics-summary.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+for(let i=0;i<2;i++){
+ const control=$('file'+i),drop=$('drop'+i);
+ control.addEventListener('change',()=>{if(control.files[0])void fileChanged(i,control.files[0]);});
+ drop.addEventListener('dragover',ev=>{ev.preventDefault();drop.classList.add('drag');});
+ drop.addEventListener('dragleave',()=>drop.classList.remove('drag'));
+ drop.addEventListener('drop',ev=>{ev.preventDefault();drop.classList.remove('drag');if(ev.dataTransfer?.files[0])void fileChanged(i,ev.dataTransfer.files[0]);});
+}
+$('filters').addEventListener('submit',e=>e.preventDefault());
+$('demo').addEventListener('click',()=>{if(!source.some(Boolean)||window.confirm('تستبدل قراءة الملفات بالمثال التجريبي؟'))sample(true);});
+$('clear').addEventListener('click',()=>clear());
+$('run').addEventListener('click',run);
+$('threshold').addEventListener('input',render);
+$('grade-filter').addEventListener('change',()=>{refreshSections();render();});
+$('section-filter').addEventListener('change',render);
+$('comparable').addEventListener('change',render);
+$('csv').addEventListener('click',exportCsv);
+$('pdf').addEventListener('click',()=>{$('printed-plan').textContent=$('plan').value;window.print();});
+sample();
