@@ -26,3 +26,21 @@ npx serve dist
 
 ## الاعتمادات
 خط IBM Plex Sans Arabic وIBM Plex Sans (SIL OFL 1.1)، ومكتبة read-excel-file (MIT).
+
+### Analyses
+
+The grade workspace shows descriptive statistics, mastery, grade/class comparisons,
+and a protected on-screen skill follow-up list when skill codes exist. Two
+comparable measurements can be matched by student/skill; the archive also
+supports a descriptive side-by-side comparison of two stored grade analyses
+using a common mastery threshold.
+
+The classical item-analysis workspace accepts CSV/TSV or the first populated
+XLSX sheet. The response sheet uses one ID column and one column per question;
+the answer key uses one row per question, one correct alternative, and
+optional alternative codes separated by `|` and a skill label. Percent
+correct uses the valid answers for each item. Corrected point-biserial
+correlations and KR-20 use complete cases; unidentified, conflicting, missing
+or unrecognized answers do not become wrong scores. Item archives keep only
+question metadata and normalized answer codes, not the student ID or name
+columns. This module does not fit IRT models.

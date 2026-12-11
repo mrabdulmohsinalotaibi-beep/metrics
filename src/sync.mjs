@@ -10,7 +10,7 @@ async function api(path,options={},signal){
 }
 const write=(method,body,v)=>({method,body,headers:{...(body?{'Content-Type':'application/octet-stream'}:{}),...(v!==undefined?{'X-Metrics-Revision':String(v)}:{})}});
 const tooOld=()=>!globalThis.CompressionStream||!globalThis.DecompressionStream||!AbortSignal.any||!AbortSignal.timeout;
-export function installSync({changed,activeId}){
+export function installSync({changed,isActive}){
  const $=s=>document.getElementById('sync-'+s);
  const info=text=>{$('status').textContent=text;};
  let key=null,controller=null,busy=false,action=false,generated='',timer,next=false,activeConflict=false;
@@ -47,7 +47,7 @@ export function installSync({changed,activeId}){
      await markPushed(l,(await ack.json()).v);
     }catch(e){if(e.message==='size'){smaller=true;continue;}if(e.message==='archive not found'){retry=true;continue;}throw e;}
    }else if(s&&v!==base){
-    if(activeId()===id){deferred=true;continue;}
+    if(isActive(id)){deferred=true;continue;}
     let incoming=null;
     if(!s.deleted){
      const get=await api('record/'+id,{},signal);
@@ -61,7 +61,7 @@ export function installSync({changed,activeId}){
      copy.entry={...copy.entry,id:crypto.randomUUID(),title:(copy.entry.title||'تحليل').slice(0,80)+' (نسخة تعارض)',updated:Date.now()};
     }
     if(signal.aborted)return;
-    if(activeId()===id){deferred=true;continue;}
+    if(isActive(id)){deferred=true;continue;}
     if(await applyRemote(id,l?.token??null,v,incoming,copy)){
      paint=true;if(l?.dirty){conflicts=true;if(copy)retry=true;}
     }else retry=true;

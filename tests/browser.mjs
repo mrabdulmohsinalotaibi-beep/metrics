@@ -50,7 +50,7 @@ try{
  assert.match(await page.locator('#printed-plan').textContent(),/إعادة القياس/);
  assert.match(await page.locator('#print-quality').textContent(),/غير متوفرة/);
  assert.match(await page.locator('#print-type').textContent(),/قبلي وبعدي/);
- assert.equal(await page.locator('.report-emblem img').evaluate(img=>img.complete&&img.naturalWidth>0),true);
+ assert.equal(await page.locator('.report-mast .report-emblem img').evaluate(img=>img.complete&&img.naturalWidth>0),true);
  await page.getByText('محفوظ في أرشيف هذا المتصفح.',{exact:true}).waitFor();
  await page.locator('#archive-title').fill('اختبار مهارة قراءة الرسوم');
  await page.locator('#threshold').fill('85');
@@ -78,6 +78,16 @@ try{
  await page.getByRole('button',{name:'حفظ كتحليل جديد'}).click();
  const copy=page.locator('.archive-card').filter({hasText:'نسخة من اختبار مهارة قراءة الرسوم'});
  await copy.waitFor();
+ await page.locator('#archive-period').fill('١٤٤٨ / الفصل الثاني');
+ await page.locator('#archive-period').press('Tab');
+ await copy.getByText('١٤٤٨ / الفصل الثاني',{exact:false}).waitFor();
+ await page.locator('#archive-compare summary').click();
+ await page.locator('#period-run').click();
+ await page.locator('#period-results tbody tr').first().waitFor();
+ assert.equal(await page.locator('#period-results tbody tr').count(),2);
+ assert.match(await page.locator('#descriptive-grades').textContent(),/الانحراف المعياري/);
+ assert.match(await page.locator('#follow-list').textContent(),/قراءة الرسوم/);
+
  page.once('dialog',d=>d.accept());await copy.getByRole('button',{name:'حذف',exact:true}).click();
  await copy.waitFor({state:'detached'});
  await page.reload();

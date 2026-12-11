@@ -74,3 +74,10 @@
 @media print{.report-archive-name{font-size:9.2pt;font-weight:640;color:#33384c;margin-top:3pt;overflow-wrap:anywhere}}
 .sync-box{margin:14px 0;padding:14px;border:1px solid #e5dce5;border-radius:14px;background:#fffcfd;display:grid;gap:8px}
 .sync-box h3,.sync-box p{margin:0}.sync-box p{font-size:.9rem;color:#545468}.sync-fields{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-top:8px}.sync-fields label{flex:1;min-width:155px}.sync-box label{display:grid;gap:4px;font-size:.85rem}.sync-box input{width:100%;max-width:680px;font-family:inherit}.sync-box #sync-code-display{font-family:monospace;margin-bottom:8px}.sync-box #sync-tools .button{margin-inline-end:6px}.sync-box #sync-status{min-height:1.2em}
+.advanced-panel{margin-block:12px}.advanced-panel .table-wrap{margin-block:7px}.advanced-panel .small+.small{margin-block-start:5px}
+.item-inputs{display:grid;gap:14px;margin-bottom:16px}.item-forms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.item-forms>div{border:1px solid #e6dce5;border-radius:12px;background:#fffbfd;padding:14px;min-width:0}.item-forms input[type=file]{width:100%;max-width:100%;font-size:.84rem}.item-forms p{margin:6px 0;color:var(--muted);font-size:.85rem}
+#item-report-note{margin-top:9px;white-space:pre-wrap;overflow-wrap:anywhere}
+.period-compare{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;gap:8px;padding:8px 0}
+#follow-list{margin-top:8px}#follow-list ul{padding-inline-start:18px}#follow-list li{overflow-wrap:anywhere}
+@media(max-width:690px){.item-forms,.period-compare{grid-template-columns:1fr}.item-forms>div{padding:10px}.item-inputs .button{white-space:normal}.advanced-panel table{min-width:510px}}
+@media print{body:not(.item-printing) #item-studio{display:none!important}body.item-printing main> :not(#item-studio){display:none!important}.item-report-header{margin-bottom:9pt}.advanced-panel .table-wrap{overflow:visible}.advanced-panel table{min-width:0}#item-table th,#item-table td{overflow-wrap:anywhere}.item-printing #item-method,.item-printing #item-quality{margin:3pt 0}}

@@ -73,6 +73,36 @@ try{
  await first.locator('#sync-tools').waitFor();
  await first.getByText('ما فيه تحليلات محفوظة.',{exact:false}).waitFor();
  assert.equal([...fields.values()].filter(x=>x.deleted).length,1);
+
+ // Run item analysis on the phone-size context and reopen it from the synced archive.
+ await second.getByRole('button',{name:'جرّب مثالًا',exact:true}).click();
+ await second.locator('#item-table table').waitFor();
+ assert.equal(await second.locator('#item-table tbody tr').count(),5);
+ assert.equal(await second.locator('.archive-card').count(),0);
+ await second.locator('#item-title').fill('جودة اختبار تجريبي');
+ const upload=(filename,content)=>({name:filename,mimeType:'text/csv',buffer:Buffer.from(content)});
+ await second.locator('#item-answers').setInputFiles(upload('answers.csv','اسم الطالب,معرف الطالب,Q1,Q2,Q3\nPRIVATE-STUDENT,S-1,A,B,C\nSN-2,S-2,A,B,C\nSN-3,S-3,B,B,B\nSN-4,S-4,B,A,B\nSN-5,S-5,A,B,'));
+ await second.locator('#item-key').setInputFiles(upload('key.csv','السؤال,الإجابة الصحيحة,البدائل,المهارة\nQ1,A,A|B|C,قراءة\nQ2,B,A|B|C,حساب\nQ3,C,A|B|C,قراءة'));
+ await second.locator('#item-run').click();
+ await second.getByText('حُفظ تحليل الاختبار في الأرشيف.',{exact:true}).waitFor();
+ assert.equal(await second.locator('#item-table tbody tr').count(),3);
+ assert.match(await second.locator('#item-quality').textContent(),/الفارغة: ١/);
+ assert.equal(await second.locator('#item-detail tbody tr').count(),3);
+ await second.locator('#item-note').fill('مراجعة صياغة الفقرة الثانية');
+ await second.locator('#item-save').click();
+ await second.waitForFunction(()=>document.querySelector('#sync-status').textContent.includes('آخر مزامنة:'));
+ await second.waitForTimeout(1300);
+ await first.reload();
+ await first.locator('.archive-card').filter({hasText:'جودة اختبار تجريبي'}).getByRole('button',{name:'فتح وتعديل'}).click();
+ await first.getByText('مفتوح من الأرشيف. تقدر تعدّل الاسم',{exact:false}).waitFor();
+ assert.equal(await first.locator('#item-note').inputValue(),'مراجعة صياغة الفقرة الثانية');
+ assert.doesNotMatch(await first.locator('#item-results').textContent(),/PRIVATE-STUDENT|S-1/);
+ await first.evaluate(()=>{window.print=()=>{};});
+ await first.locator('#item-print').click();
+ const pdf=await first.pdf({path:process.env.ITEM_PDF||undefined,format:'A4',preferCSSPageSize:true,printBackground:true});
+ assert.ok(pdf.length>10000);
+ await first.screenshot({path:'/tmp/metrics-item-desktop.png',animations:'disabled'});
+
  assert.deepEqual(errs,[]);
  const mobile=await (await browser.newContext()).newPage();
  await mobile.route('https://metrics.athat.app/**',async route=>{

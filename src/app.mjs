@@ -1,7 +1,9 @@
 import {installSync} from './sync.mjs';
-import readWorkbook from 'read-excel-file/browser';
+import {installItems} from './items.mjs';
+import {descriptive,cohortRows,followRows} from './item-core.mjs';
+import {readTables} from './read-tables.mjs';
 import {saveArchive,listArchives,loadArchive,removeArchive} from './archive.mjs';
-import {normalize,headerGuess,guessMap,parseNumber,parseDelimited,prepare,pair,mean,groups,distribution,csvCell} from './core.mjs';
+import {normalize,headerGuess,guessMap,parseNumber,prepare,pair,mean,groups,distribution,csvCell} from './core.mjs';
 
 const $=s=>document.getElementById(s), nums=new Intl.NumberFormat('ar-SA',{maximumFractionDigits:1});
 const n=v=>v===null||v===undefined?'—':nums.format(v), pc=v=>v===null||v===undefined?'—':n(v)+'٪';
@@ -11,7 +13,8 @@ const phase=['idle','idle'], remembered=new Map();
 let analysis=null, visible=null;
 let archiveEntry=null, archiveInputs=null, queuedSnapshot=null, archiveTimer, archiveSeq=0, archiveBusy=false;
 let archiveWrites=Promise.resolve();
-const archiveSync=installSync({changed:()=>paintArchive(),activeId:()=>archiveEntry?.id});
+const archiveSync=installSync({changed:()=>paintArchive(),isActive:id=>archiveEntry?.id===id||items.active(id)});
+const items=installItems({save:saveArchive,onChanged:()=>{archiveSync.changed();void paintArchive();}});
 const archiveDate = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Riyadh'});
 
 const labelNames={score:'عمود الدرجة',id:'معرّف الطالب',max:'عمود الدرجة العظمى',grade:'الصف',section:'الفصل',skill:'اسم المهارة'};
@@ -19,19 +22,6 @@ const modes=[['','اختر المقياس'],['percent','درجة من ١٠٠ أ�
 function options(select,list,val=''){select.replaceChildren(...list.map(([value,text])=>{const o=node('option',text);o.value=String(value);return o;}));select.value=String(val);}
 function field(root,label,id,list,chosen){const l=node('label',label),s=node('select');s.id=id;l.htmlFor=id;options(s,list,chosen);l.append(s);root.append(l);return s;}
 function tell(message){$('notice').textContent=message;}
-function zipCheck(buffer){
- const v=new DataView(buffer);let e=-1;
- for(let i=v.byteLength-22;i>=Math.max(0,v.byteLength-65557);i--)if(v.getUint32(i,true)===0x06054b50&&i+22+v.getUint16(i+20,true)===v.byteLength){e=i;break;}
- if(e<0)throw Error('ما قدرنا نقرأ ملف Excel. تأكد أنه XLSX غير محمي بكلمة مرور.');
- const total=v.getUint16(e+10,true);let off=v.getUint32(e+16,true),size=0;
- if(total>1000||v.getUint16(e+4,true)!==0||v.getUint16(e+6,true)!==0)throw Error('بنية ملف Excel غير مدعومة.');
- for(let j=0;j<total;j++){
-  if(off+46>e||v.getUint32(off,true)!==0x02014b50)throw Error('محتوى ملف Excel غير مكتمل.');
-  size+=v.getUint32(off+24,true);
-  if(size>70*1024*1024)throw Error('محتوى ملف Excel كبير جدًا بعد فك الضغط.');
-  off+=46+v.getUint16(off+28,true)+v.getUint16(off+30,true)+v.getUint16(off+32,true);
- }
-}
 function checkRows(rows){
  if(rows.length>50000||rows.some(r=>r.length>300))throw Error('يقبل المرصد حتى ٥٠ ألف صف و٣٠٠ عمود لكل ورقة.');
  if(!rows.some(r=>r.some(v=>v!==null&&normalize(v))))throw Error('هذه الورقة فارغة. اختر ورقة فيها بيانات.');
@@ -42,14 +32,7 @@ async function fileChanged(i,file){
  if(analysis?.type==='demo'){analysis=null;resetFilters();render();}
  $('map'+i).replaceChildren(node('p','جارٍ قراءة الملف على جهازك…'));
  try{
-  if(file.size>12*1024*1024)throw Error('الحد الأقصى لحجم الملف ١٢ ميغابايت.');
-  const extension=file.name.split('.').at(-1).toLowerCase();
-  let sheets;
-  if(extension==='xlsx'){const data=await file.arrayBuffer();zipCheck(data);sheets=await readWorkbook(data);}
-  else if(extension==='csv'||extension==='tsv'){
-   const str=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
-   sheets=[{sheet:'كشف البيانات',data:parseDelimited(str)}];
-  }else throw Error('صيغة الملف غير مدعومة. اختر XLSX أو CSV أو TSV.');
+  const sheets=await readTables(file);
   if(run!==seq[i])return;
   if(!sheets.length)throw Error('الملف ما يحتوي على أوراق.');
   const picked=sheets.findIndex(s=>s.data.length>1&&s.data.some(row=>row.filter(v=>v!==null&&normalize(v)).length>1));
@@ -176,7 +159,7 @@ function sample(move=false){
 function clear(confirm=true){
  if(confirm&&(source.some(Boolean)||analysis?.type==='real')&&!window.confirm('تمسح الملفات والنتائج من هذه الصفحة؟ ملفاتك الأصلية ما تتغيّر.'))return;
  flushArchive();
- archiveEntry=null;archiveInputs=null;$('archive-title').value='';$('archive-copy').hidden=true;$('archive-save').textContent='';
+ archiveEntry=null;archiveInputs=null;$('archive-title').value='';$('archive-period').value='';$('archive-copy').hidden=true;$('archive-save').textContent='';
  for(let i=0;i<2;i++){seq[i]++;phase[i]='idle';source[i]=null;$('file'+i).value='';$('map'+i).replaceChildren();}
  analysis=null;visible=null;remembered.clear();resetFilters();tell('');render();
  void paintArchive();
@@ -194,7 +177,7 @@ function qualityDisplay(){
  if(analysis.second)q.append(node('p','المطابقة تستخدم معرّف الطالب والمهارة إن وُجدت، من دون تخمين الأسماء. تُستخدم تصنيفات الملف الثاني في المقارنة.','small'));
 }
 function render(){
- for(const id of ['filters','visuals','quality','edit-action'])$(id).hidden=!analysis;
+ for(const id of ['filters','visuals','quality','edit-action','advanced-grades'])$(id).hidden=!analysis;
  $('pdf').disabled=$('csv').disabled=!analysis;
  if(!analysis){$('cards').replaceChildren();$('action').replaceChildren(node('p','يظهر المقترح هنا بعد تحليل كشف الدرجات.'));$('cohort').textContent='اختر ملفًا أو شاهد المثال التجريبي.';$('source').textContent='لا يوجد تحليل';return;}
  const {first,second,type}=analysis;
@@ -212,7 +195,9 @@ function render(){
  const studentCount=new Set(ref.filter(r=>r.id).map(r=>r.id)).size;
  const delta=comparable&&match.length?mean(match.map(r=>({score:r.delta}))):null;
  const group=groups(ref,threshold);
- visible={ref,group,delta,threshold,comparable};
+ const diagnostics=descriptive(ref.map(x=>x.score)),cohorts=cohortRows(ref,threshold);
+ visible={ref,group,delta,threshold,comparable,diagnostics,cohorts};
+ paintGradeDetails(ref,threshold,diagnostics,cohorts,comparable?match:[]);
  $('cards').replaceChildren(metric('النتائج الصالحة',n(ref.length),studentCount?n(studentCount)+' معرّفًا مختلفًا':'عدد الدرجات المتاحة'),metric('متوسط الدرجة',pc(mean(ref)),'من ١٠٠ بعد توحيد المقياس'),metric('نسبة الإتقان',pc(percent),'الحد '+pc(threshold)),metric(second?'متوسط الفرق':'دون حد الإتقان',second?(delta===null?'—':(delta>0?'+':'')+n(delta)):n(ref.filter(r=>r.score<threshold).length),second?(delta===null?'غير معتمد أو غير متاح':'نقطة مئوية، للمطابقين فقط'):'عدد النتائج'));
  const ds=distribution(ref), peak=Math.max(1,...ds.map(d=>d.n));
  $('chart').replaceChildren(...ds.map(x=>{const row=node('div',undefined,'bar-row'),track=node('div',undefined,'track'),fill=node('i');fill.style.width=(x.n/peak*100)+'%';track.append(fill);row.append(node('span',x.label),track,node('span',n(x.n)));return row;}));
@@ -233,9 +218,44 @@ function render(){
  }
  if(second&&comparable&&match.length)action.append(node('p','الفرق وصفي ولا يثبت أن التدخل هو سبب التغيّر.','small'));
 }
+function tableFor(labels,rows){
+ const wrap=node('div',undefined,'table-wrap'),t=node('table'),head=node('thead'),ht=node('tr'),body=node('tbody');
+ for(const label of labels){const th=node('th',label);th.scope='col';ht.append(th);}
+ head.append(ht);
+ for(const r of rows){const tr=node('tr');for(const v of r)tr.append(node('td',v));body.append(tr);}
+ t.append(head,body);wrap.append(t);return wrap;
+}
+function paintGradeDetails(ref,threshold,d,cohorts,matched){
+ const row=[pc(d.median),n(d.sd),pc(d.q1),pc(d.q3),d.min===null?'—':pc(d.min)+' إلى '+pc(d.max)];
+ $('descriptive-grades').replaceChildren(tableFor(['الوسيط','الانحراف المعياري','الربيع الأول','الربيع الثالث','النطاق'],[row]));
+ $('cohorts-panel').hidden=!cohorts.length;
+ $('cohort-table').replaceChildren(tableFor(['الصف','الفصل','النتائج','المتوسط','الوسيط','الإتقان'],cohorts.map(x=>[x.grade||'—',x.section||'—',n(x.n),pc(x.average),pc(x.median),pc(x.mastery)])));
+ $('paired-panel').hidden=!matched.length;
+ if(matched.length){
+  const pos=matched.filter(x=>x.delta>1e-9).length,neg=matched.filter(x=>x.delta< -1e-9).length;
+  const before=matched.reduce((a,x)=>a+x.before,0)/matched.length,after=mean(matched);
+  $('paired-detail').replaceChildren(tableFor(['القبلية','البعدية','تحسّن','لم يتغيّر','تراجع'],[[pc(before),pc(after),n(pos),n(matched.length-pos-neg),n(neg)]]));
+ }
+ const follow=followRows(ref,threshold);
+ $('follow-panel').hidden=!follow.length;$('follow-list').replaceChildren();
+ if(follow.length){
+  const text=node('p','النتائج دون حد '+pc(threshold)+' قد تشير إلى حاجة للمتابعة، وليست تشخيصًا. القائمة على الشاشة فقط.','small');
+  const list=node('ul');
+  for(const g of follow.slice(0,35)){
+   const li=node('li'),inner=node('details');
+   inner.append(node('summary',g.name+' · '+n(g.count)+' دون الحد'),node('p',g.ids.length?g.ids.slice(0,100).join('، ')+(g.ids.length>100?'…':''):'لا توجد معرّفات في الكشف.'));
+   if(g.unknown)inner.append(node('p',n(g.unknown)+' نتيجة بلا معرّف.'));
+   li.append(inner);list.append(li);
+  }
+  $('follow-list').append(text,list);
+ }
+}
 function exportCsv(){
  if(!visible)return;
  const rows=[['ATHAT Metrics',analysis.type==='demo'?'بيانات تجريبية':'ملخص محلي'],['حد الإتقان',visible.threshold],['الصف',$('grade-filter').value||'الكل'],['الفصل',$('section-filter').value||'الكل'],['المجموعة / المهارة','عدد النتائج','المتوسط من 100','نسبة الإتقان من 100'],...visible.group.map(x=>[x.name,x.n,Math.round(x.average*100)/100,Math.round(x.mastery/x.n*10000)/100])];
+ const {diagnostics:d,cohorts}=visible;
+ rows.push([],['الفترة الدراسية',$('archive-period').value.trim()],['الوسيط',d.median],['الانحراف المعياري',d.sd],['الربيع الأول',d.q1],['الربيع الثالث',d.q3],
+  ['الصف','الفصل','النتائج','المتوسط','الوسيط','الإتقان (%)'],...cohorts.map(x=>[x.grade,x.section,x.n,x.average,x.median,x.mastery]));
  if(visible.delta!==null)rows.push(['متوسط الفرق للمطابقين (نقطة مئوية)',Math.round(visible.delta*100)/100]);
  const blob=new Blob(['\ufeff',rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob);
  const a=node('a');a.href=url;a.download='athat-metrics-summary.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -257,6 +277,7 @@ $('section-filter').addEventListener('change',()=>{render();queueArchive();});
 $('comparable').addEventListener('change',()=>{render();queueArchive();});
 $('plan').addEventListener('input',()=>queueArchive());
 $('plan').addEventListener('change',()=>flushArchive());
+$('archive-period').addEventListener('change',()=>{if(archiveEntry)queueArchive(true);});
 $('archive-title').addEventListener('input',()=>queueArchive());
 $('archive-title').addEventListener('change',()=>{
  if(archiveEntry&&!$('archive-title').value.trim())$('archive-title').value=archiveEntry.title;
@@ -275,9 +296,10 @@ window.addEventListener('pagehide',flushArchive);
 
 $('csv').addEventListener('click',exportCsv);
 function workspaceSettings(){
- return {threshold:$('threshold').value,grade:$('grade-filter').value,section:$('section-filter').value,comparable:$('comparable').checked,plan:$('plan').value};
+ return {period:$('archive-period').value.trim(),threshold:$('threshold').value,grade:$('grade-filter').value,section:$('section-filter').value,comparable:$('comparable').checked,plan:$('plan').value};
 }
 function restoreSettings(saved={}){
+ if(typeof saved.period==='string')$('archive-period').value=saved.period.slice(0,70);
  const has=(id,v)=>[...$(id).options].some(o=>o.value===v);
  const b=Number(saved.threshold);
  $('threshold').value=saved.threshold!==''&&Number.isFinite(b)&&b>=0&&b<=100?String(b):'80';
@@ -298,7 +320,7 @@ function queueArchive(immediate=false){
  }
  $('archive-copy').hidden=false;
  const title=$('archive-title').value.trim().slice(0,100)||archiveEntry.title;
- archiveEntry={...archiveEntry,title,updated:Date.now(),sampleCount:(analysis.second||analysis.first).rows.length,paired:Boolean(analysis.second)};
+ archiveEntry={...archiveEntry,title,period:$('archive-period').value.trim(),updated:Date.now(),sampleCount:(analysis.second||analysis.first).rows.length,paired:Boolean(analysis.second)};
  queuedSnapshot={entry:{...archiveEntry},snapshot:{version:1,analysis,source:archiveInputs,settings:workspaceSettings()}};
  $('archive-save').textContent='جارٍ حفظ التحليل على جهازك…';
  clearTimeout(archiveTimer);
@@ -325,12 +347,13 @@ async function paintArchive(){
  try{
   const records=await listArchives();
   if(turn!==archiveSeq)return;
+  fillPeriods(records);
   if(!records.length){list.replaceChildren(node('p','ما فيه تحليلات محفوظة. بعد تحليل ملف حقيقي، يظهر هنا تلقائيًا.','archive-empty'));return;}
   list.replaceChildren(...records.map(entry=>{
-   const card=node('article',undefined,'archive-card');card.dataset.current=String(archiveEntry?.id===entry.id);
+   const card=node('article',undefined,'archive-card');card.dataset.current=String(archiveEntry?.id===entry.id||items.active(entry.id));
    const content=node('div'), actions=node('div',undefined,'archive-card-actions');
    content.append(node('h3',entry.title||'تحليل يتعذّر فتحه'));
-   if(!entry.unreadable)content.append(node('p',n(entry.sampleCount)+' نتيجة، '+(entry.paired?'قياسان':'قياس واحد')+(entry.updated?' · آخر تعديل '+archiveDate.format(entry.updated):'')));
+   if(!entry.unreadable)content.append(node('p',n(entry.sampleCount)+(entry.type==='items'?' طالبًا، جودة اختبار':' نتيجة، '+(entry.paired?'قياسان':'قياس واحد'))+(entry.period?' · '+entry.period:'')+(entry.updated?' · آخر تعديل '+archiveDate.format(entry.updated):'')));
    if(!entry.unreadable){
     const open=node('button','فتح وتعديل','button dark'), print=node('button','طباعة التحليل','button light');open.type=print.type='button';
     open.addEventListener('click',()=>openReport(entry.id));print.addEventListener('click',()=>openReport(entry.id,true));actions.append(open,print);
@@ -344,8 +367,9 @@ async function openReport(id,print=false){
  if(archiveBusy)return;archiveBusy=true;
  const msg=$('archive-message');
  try{
-  await flushArchive();
+  await flushArchive();await items.flush();
   const {entry,snapshot}=await loadArchive(id);
+  if(snapshot.analysis?.type==='items'){items.open(entry,snapshot,print);msg.textContent='';void paintArchive();return;}
   if(snapshot?.version!==1||!Array.isArray(snapshot.source)||snapshot.analysis?.type!=='real'||!Array.isArray(snapshot.analysis.first?.rows))throw Error('archive format');
   for(let i=0;i<2;i++){
    seq[i]++;source[i]=snapshot.source[i]??null;phase[i]=source[i]?'ready':'idle';$('file'+i).value='';$('map'+i).replaceChildren();
@@ -357,7 +381,7 @@ async function openReport(id,print=false){
   $('archive-copy').hidden=false;$('archive-save').textContent='مفتوح من الأرشيف. تحفظ التعديلات هنا.';
   tell('رجع التحليل والكشوف المحفوظة. لتغيير الأعمدة أو البيانات، اضغط «حلّل النتائج» بعد التعديل.');
   msg.textContent='';void paintArchive();
-  if(print){preparePrint();window.print();}
+  if(print){document.body.classList.remove('item-printing');preparePrint();window.print();}
   else $('import').scrollIntoView({block:'start'});
  }catch{msg.textContent='تعذّر فتح هذا التحليل المحفوظ.';}
  finally{archiveBusy=false;}
@@ -366,7 +390,7 @@ async function deleteReport(id){
  if(archiveBusy||!window.confirm('تحذف هذا التحليل من الأرشيف؟ إذا كانت المزامنة مفعّلة، ينتقل الحذف إلى أجهزتك الأخرى. ملفات Excel الأصلية لا تتغير.'))return;
  archiveBusy=true;
  try{
-  await flushArchive();await removeArchive(id);archiveSync.changed();
+  await flushArchive();await items.flush();await removeArchive(id);items.deleted(id);archiveSync.changed();
   if(archiveEntry?.id===id)clear(false);
   $('archive-message').textContent='حُذف التحليل من الأرشيف.';
   void paintArchive();
@@ -391,6 +415,29 @@ function preparePrint(){
  $('print-quality').hidden=!issues.length;
  $('print-quality').textContent=issues.length?'جودة البيانات في الكشوف المستوردة: سجلات لم تدخل في التحليل ('+issues.join('، ')+').':'';
 }
+function fillPeriods(records){
+ const eligible=records.filter(x=>!x.unreadable&&x.type!=='items');
+ $('archive-compare').hidden=eligible.length<2;
+ const choices=eligible.map(x=>[x.id,x.period?x.period+' · '+x.title:x.title]);
+ const left=$('period-a'),right=$('period-b');
+ const a=eligible.some(x=>x.id===left.value)?left.value:eligible[0]?.id||'';
+ const b=eligible.some(x=>x.id===right.value&&x.id!==a)?right.value:eligible.find(x=>x.id!==a)?.id||'';
+ options(left,choices,a);options(right,choices,b);
+}
+$('period-run').addEventListener('click',async()=>{
+ const target=$('period-results'),a=$('period-a').value,b=$('period-b').value,l=$('period-limit').valueAsNumber;
+ if(!a||!b||a===b){target.textContent='اختر تحليلين مختلفين من الأرشيف.';return;}
+ if(!Number.isFinite(l)||l<0||l>100){target.textContent='حد الإتقان من صفر إلى ١٠٠.';return;}
+ try{
+  await flushArchive();
+  const pair=await Promise.all([a,b].map(loadArchive));
+  const rows=pair.map(({entry,snapshot})=>{
+   const r=(snapshot.analysis.second||snapshot.analysis.first).rows,d=descriptive(r.map(x=>x.score));
+   return [entry.period||'—',entry.title,n(r.length),pc(d.average),pc(d.median),r.length?pc(r.filter(x=>x.score>=l).length/r.length*100):'—'];
+  });
+  target.replaceChildren(tableFor(['الفترة','التحليل','النتائج','المتوسط','الوسيط','الإتقان'],rows));
+ }catch{target.textContent='تعذّر فتح أحد التحليلين. أعد اختيار التحليلات من الأرشيف.';}
+});
 window.addEventListener('beforeprint',preparePrint);
-$('pdf').addEventListener('click',()=>{preparePrint();window.print();});
+$('pdf').addEventListener('click',()=>{document.body.classList.remove('item-printing');preparePrint();window.print();});
 sample();

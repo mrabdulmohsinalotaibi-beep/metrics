@@ -15,7 +15,7 @@
  <header class="top no-print">
   <div class="shell top-inner">
    <a class="wordmark" href="/" aria-label="مرصد الذات، الصفحة الرئيسية"><span class="mark"><img src="/icon.webp" alt="" width="34" height="34"></span><span><strong>مرصد الذات</strong><small dir="ltr">ATHAT METRICS</small></span></a>
-   <nav aria-label="التنقل"><a href="#import">استيراد</a><a href="#analysis">التحليل</a><a href="#report">التقرير</a><a href="#archive">الأرشيف</a></nav>
+   <nav aria-label="التنقل"><a href="#import">استيراد</a><a href="#analysis">التحليل</a><a href="#item-studio">جودة الاختبار</a><a href="#report">التقرير</a><a href="#archive">الأرشيف</a></nav>
    <div class="top-actions"><span class="private"><span aria-hidden="true"></span> مساحة شخصية</span><a class="signout" href="/signout">خروج</a></div>
   </div>
  </header>
@@ -37,7 +37,7 @@
     <div class="eyebrow"><span></span> مساحة القياس والتقويم</div>
     <h1 id="title">من الدرجات<br>إلى <em>قرار تربوي.</em></h1>
     <p>استورد كشوفك كما هي. راجع الأرقام في سياقها، وحدّد أين يبدأ التدخل، ثم تابع التغيّر.</p>
-    <div class="hero-actions"><a href="#import" class="button primary">ابدأ تحليلًا <span aria-hidden="true">←</span></a><button id="demo" class="button secondary" type="button">عرض مثال تجريبي</button></div>
+    <div class="hero-actions"><a href="#import" class="button primary">ابدأ تحليلًا <span aria-hidden="true">←</span></a><button id="demo" class="button secondary" type="button">عرض مثال تجريبي</button><a href="#item-studio" class="button secondary">تحليل جودة الاختبار</a></div>
    </div>
    <div class="hero-art" aria-hidden="true"><div class="matrix"></div><span class="axis axis-one">100</span><span class="axis axis-two">50</span><span class="axis axis-three">00</span><span class="art-caption">MEASUREMENT / EVALUATION</span><div class="art-brand"><img width="228" height="228" src="/brand.webp" alt=""></div><span class="art-index">01 / WORKSPACE</span></div>
   </section>
@@ -46,6 +46,7 @@
    <div class="archive-current">
     <label for="archive-title">اسم التحليل<input id="archive-title" type="text" maxlength="100" aria-describedby="title-help" placeholder="مثل: نتائج الرياضيات للصف الأول المتوسط"></label>
     <button id="archive-copy" class="button light" type="button" hidden>حفظ كتحليل جديد</button>
+    <label for="archive-period">الفترة الدراسية <span class="small">(اختياري)</span><input id="archive-period" type="text" maxlength="70" placeholder="مثال: ١٤٤٨ هـ، الفصل الأول"></label>
     <p id="title-help">الاسم اختياري، ويظهر في الأرشيف والتقرير. تقدر تعدّله بعد التحليل.</p>
     <p id="archive-save" role="status" aria-live="polite"></p>
    </div>
@@ -69,6 +70,12 @@
     <div class="panel"><div class="panel-head"><div><h3>توزيع الدرجات</h3><p>عدد النتائج في كل نطاق</p></div><span class="fine">٪</span></div><div id="chart" class="chart"></div></div>
     <div class="panel"><div class="panel-head"><div><h3 id="group-title">مستويات الإتقان</h3><p>من الأقل إلى الأعلى حسب الحد المحدد</p></div><span class="fine">جدول</span></div><div id="groups"></div></div>
    </div>
+   <div id="advanced-grades" hidden>
+    <div class="panel advanced-panel"><div class="panel-head"><div><h3>ملامح الدرجات</h3><p>الوسيط والتشتت والربيعات بعد توحيد المقياس إلى ١٠٠.</p></div></div><div id="descriptive-grades"></div></div>
+    <div class="panel advanced-panel" id="cohorts-panel" hidden><div class="panel-head"><div><h3>مقارنة الصفوف والفصول</h3><p>العدد هنا عدد الدرجات، وليس عدد الطلاب عند تكرار المهارات.</p></div></div><div id="cohort-table"></div></div>
+    <div class="panel advanced-panel" id="paired-panel" hidden><div class="panel-head"><div><h3>كيف تغيّرت النتائج المطابقة؟</h3><p>مقارنة وصفية، لا تعزل أثر التدخل عن الأسباب الأخرى.</p></div></div><div id="paired-detail"></div></div>
+    <details class="quality no-print" id="follow-panel" hidden><summary>قائمة متابعة المهارات (المعرّفات لا تظهر في التقارير)</summary><div id="follow-list"></div></details>
+   </div>
    <details id="quality" class="quality" hidden><summary>مراجعة جودة البيانات</summary><div id="quality-content"></div></details>
   </section>
   <section id="report" class="work report" aria-labelledby="report-title">
@@ -78,8 +85,29 @@
    <div id="printed-plan-block" class="print-only report-plan" hidden><h3>الإجراء المدون</h3><p id="printed-plan"></p></div>
    <p class="print-only print-note" id="print-quality" hidden></p>
   </section>
+  <section id="item-studio" class="work" aria-labelledby="item-heading">
+   <div class="section-head no-print"><div><span class="number">04 / TEST QUALITY</span><h2 id="item-heading">تحليل جودة الاختبار</h2><p>من إجابات الطلاب إلى صعوبة الأسئلة وتمييزها وثبات الاختبار.</p></div><div class="export"><button id="item-demo" type="button" class="button light">جرّب مثالًا</button><button id="item-clear" type="button" class="button light">تحليل اختبار جديد</button></div></div>
+   <div class="panel item-inputs no-print">
+    <label for="item-title">اسم تحليل الاختبار<input id="item-title" maxlength="100" placeholder="مثال: جودة اختبار الرياضيات"></label>
+    <div class="item-forms">
+     <div><label for="item-answers">١. كشف إجابات الطلاب<input id="item-answers" type="file" accept=".xlsx,.csv,.tsv"></label><p>عمود «معرف الطالب» وعمود لكل سؤال: Q1، Q2…</p><button id="item-answers-template" type="button" class="button light">تنزيل نموذج الإجابات</button></div>
+     <div><label for="item-key">٢. مفتاح التصحيح<input id="item-key" type="file" accept=".xlsx,.csv,.tsv"></label><p>«السؤال»، «الإجابة الصحيحة»، والبدائل والمهارة اختياريان.</p><button id="item-key-template" type="button" class="button light">تنزيل نموذج المفتاح</button></div>
+    </div>
+    <p class="small">يُقرأ أول تبويب غير فارغ من Excel. الاختبار ثنائي التصحيح: صحيح أو خطأ؛ الفارغ أو غير الصالح لا يدخل في نسبة الصحيحة، والثبات يحتاج استجابات مكتملة.</p>
+    <label for="item-note">ملاحظاتك على الاختبار<textarea id="item-note" rows="2" maxlength="1500" placeholder="مثل: مراجعة صياغة السؤال الرابع"></textarea></label>
+    <div class="export"><button id="item-run" type="button" class="button dark">حلّل جودة الاختبار</button><button id="item-save" type="button" class="button light" disabled>حفظ التعديلات</button></div>
+    <p id="item-message" class="notice" role="status"></p>
+   </div>
+   <div id="item-results" hidden>
+    <header class="item-report-header print-only"><div class="report-brand"><div class="report-emblem"><img src="/brand.webp" alt="" width="76" height="76"></div><div><p class="report-kicker">مرصد الذات للقياس والتقويم</p><h1>تقرير جودة الاختبار</h1><p id="item-author"></p><p id="item-date" class="small"></p></div></div></header>
+    <div class="section-head"><h3 id="item-report-name">تحليل جودة الاختبار</h3><div class="export no-print"><button id="item-csv" type="button" class="button light" disabled>تصدير CSV</button><button id="item-print" type="button" class="button dark" disabled>طباعة / PDF</button></div></div>
+    <div id="item-metrics" class="cards"></div>
+    <div class="panel advanced-panel"><h3>مؤشرات كل سؤال</h3><p id="item-method" class="small"></p><p id="item-signal" class="small"></p><div id="item-table"></div><p id="item-quality" class="small"></p><p id="item-report-note" hidden></p></div>
+    <div class="panel advanced-panel no-print"><label for="item-detail-select">توزيع اختيارات السؤال<select id="item-detail-select"></select></label><p id="item-detail-note" class="small"></p><div id="item-detail"></div></div>
+   </div>
+  </section>
   <section id="archive" class="work no-print" aria-labelledby="archive-heading">
-   <div class="section-head"><div><span class="number">04 / ARCHIVE</span><h2 id="archive-heading">أرشيف تحليلاتي</h2><p>التحليلات تُحفظ على جهازك، ويمكنك مزامنتها تلقائيًا بين أجهزتك.</p></div><a class="button light" href="#import">إلى الاستيراد</a></div>
+   <div class="section-head"><div><span class="number">05 / ARCHIVE</span><h2 id="archive-heading">أرشيف تحليلاتي</h2><p>التحليلات تُحفظ على جهازك، ويمكنك مزامنتها تلقائيًا بين أجهزتك.</p></div><a class="button light" href="#import">إلى الاستيراد</a></div>
    <section class="sync-box" aria-labelledby="sync-title">
     <h3 id="sync-title">مزامنة الأرشيف المشفّرة</h3>
     <p>بنفس حساب المرصد. فعّلها من جهازك الأول، ثم أدخل رمز الربط مرة واحدة على كل جهاز. لا تشارك الرمز.</p>
@@ -94,6 +122,12 @@
     <div id="sync-tools" hidden><button id="sync-now" class="button light" type="button">زامن الآن</button><button id="sync-disconnect" class="button light" type="button">افصل هذا الجهاز</button></div>
     <p id="sync-status" role="status" aria-live="polite">المزامنة غير مفعّلة على هذا الجهاز.</p>
    </section>
+   <details id="archive-compare" class="quality" hidden><summary>مقارنة تحليلين محفوظين بين الفترات</summary>
+    <div class="period-compare"><label for="period-a">الفترة الأولى<select id="period-a"></select></label><label for="period-b">الفترة الثانية<select id="period-b"></select></label>
+    <label for="period-limit">حد الإتقان المشترك (%)<input id="period-limit" type="number" min="0" max="100" value="80"></label>
+    <button id="period-run" type="button" class="button light">قارن الفترتين</button></div>
+    <p class="small">مقارنة وصفية لكامل الكشفين، لا تطابق الطلاب ولا تعوّض اختلاف الاختبار أو مستوى صعوبته.</p><div id="period-results" aria-live="polite"></div>
+   </details>
    <p class="archive-notice" id="archive-message" role="status" aria-live="polite"></p>
    <div id="archive-list" class="archive-list" aria-label="التحليلات المحفوظة"></div>
   </section>
