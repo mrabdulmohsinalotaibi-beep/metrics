@@ -1,47 +1,105 @@
+import {DurableObject} from 'cloudflare:workers';
 import assets from './embedded.mjs';
+import {handleAuth,lifetime,random} from './auth.mjs';
+import {authView} from './auth-view.mjs';
 
-const host='metrics.athat.app';
-const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
-const headers={'Cache-Control':'private, no-store','Content-Security-Policy':csp,'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
+const origin='https://metrics.athat.app', host='metrics.athat.app';
+const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+const headers={'Cache-Control':'private, no-store','Content-Security-Policy':csp,'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','X-Robots-Tag':'noindex, nofollow','Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
+const names={session:'__Host-athat_metrics_session',flow:'__Host-athat_metrics_flow'};
+const id=/^[a-f0-9]{64}$/;
+const publicAssets=new Set(['/style.css','/brand.webp','/icon.webp','/arabic.woff2','/latin.woff2']);
 const text=(body,status)=>new Response(body,{status,headers:{...headers,'Content-Type':'text/plain; charset=utf-8'}});
 const bin64=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
-const unurl=s=>bin64(s.replace(/-/g,'+').replace(/_/g,'/'));
-const decoder=new TextDecoder('utf-8',{fatal:true});
-const b64JSON=s=>JSON.parse(decoder.decode(unurl(s)));
-let keysCache, lastTry=0;
-async function keys(origin,code,now){
- if(keysCache?.issuer===origin&&keysCache.until>now&&(keysCache.keys.some(k=>k.kid===code)||now-lastTry<60))return keysCache.keys;
- if(now-lastTry<8)return [];
- lastTry=now;
- const r=await fetch(origin+'/cdn-cgi/access/certs',{redirect:'error',signal:AbortSignal.timeout(4500)});
- if(!r.ok)return [];
- const payload=await r.json();
- if(!Array.isArray(payload.keys)||payload.keys.length>40)return [];
- keysCache={issuer:origin,keys:payload.keys,until:now+1200};
- return keysCache.keys;
+function cookie(req,key){
+ const prefix=names[key]+'=';
+ const found=(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(prefix));
+ const v=found.length===1?found[0].slice(prefix.length):'';
+ return id.test(v)?v:'';
 }
-export async function ownerSession(req,env){
- const raw=req.headers.get('Cf-Access-Jwt-Assertion')||'';
- const origin=env.ACCESS_ISSUER,aud=env.ACCESS_AUDIENCE,owner=env.OWNER_EMAIL;
- if(!origin||!aud||!owner||!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(origin)||raw.length>12000)return false;
- try{
-  const s=raw.split('.');if(s.length!==3||s.some(p=>!p||!/^[a-zA-Z0-9_-]+$/.test(p)))return false;
-  const h=b64JSON(s[0]),p=b64JSON(s[1]),now=Math.floor(Date.now()/1000);
-  if(h.alg!=='RS256'||typeof h.kid!=='string'||h.kid.length>128||p.iss!==origin||!Array.isArray(p.aud)||!p.aud.includes(aud)||!(Number.isFinite(p.exp)&&p.exp>now)||
-    (p.nbf!==undefined&&(!Number.isFinite(p.nbf)||p.nbf>now+30))||typeof p.email!=='string'||p.email.toLowerCase()!==owner.toLowerCase())return false;
-  const signer=(await keys(origin,h.kid,now)).find(k=>k.kid===h.kid&&k.kty==='RSA');
-  if(!signer)return false;
-  const key=await crypto.subtle.importKey('jwk',signer,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
-  return await crypto.subtle.verify({name:'RSASSA-PKCS1-v1_5'},key,unurl(s[2]),new TextEncoder().encode(s[0]+'.'+s[1]));
- }catch{return false;}
+function tag(key,value,ttl){return names[key]+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+ttl;}
+const go=(path,t)=>{const h=new Headers({...headers,Location:path});if(t)h.append('Set-Cookie',t);return new Response(null,{status:303,headers:h});};
+const page=(req,mode,error='',ready=true,flow='',status=200)=>{
+ const h=new Headers({...headers,'Content-Type':'text/html; charset=utf-8'});
+ if(flow)h.append('Set-Cookie',tag('flow',flow,1800));
+ return new Response(req.method==='HEAD'?null:authView(mode,error,ready),{status,headers:h});
+};
+async function form(req){
+ if(req.headers.get('Origin')!==origin||req.headers.get('Sec-Fetch-Site')==='cross-site'||req.headers.get('Content-Type')?.split(';')[0]!=='application/x-www-form-urlencoded')throw Error('origin');
+ const rd=req.body?.getReader();if(!rd)throw Error('missing');
+ let n=0, chunks=[];
+ for(;;){const {value,done}=await rd.read();if(done)break;n+=value.length;if(n>2500){void rd.cancel().catch(()=>{});throw Error('limit');}chunks.push(value);}
+ return new URLSearchParams(await new Blob(chunks).text());
+}
+function replyAsset(req,path){
+ if(!Object.hasOwn(assets,path))return text('غير موجود',404);
+ const item=assets[path];
+ return new Response(req.method==='HEAD'?null:bin64(item.data),{headers:{...headers,'Content-Type':item.type}});
+}
+export class MetricsAuth extends DurableObject{
+ async fetch(r){
+  const a=new URL(r.url);
+  if(a.hostname!=='metrics-auth.internal'||r.method!=='POST')return text('Not found',404);
+  return handleAuth(this.ctx.storage,a.pathname.slice(1),await r.json(),this.env);
+ }
+}
+async function call(env,op,args={}){
+ const stub=env.AUTH.get(env.AUTH.idFromName('metrics-owner-v1'));
+ return stub.fetch(new Request('https://metrics-auth.internal/'+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)}));
+}
+async function routes(req,env,u){
+ const path=u.pathname,method=req.method;
+ if(!['GET','HEAD','POST'].includes(method))return text('Method not allowed',405);
+ if(method!=='POST'&&publicAssets.has(path))return replyAsset(req,path);
+ const token=cookie(req,'session');
+ if(method==='POST'){
+  if(!['/login','/setup','/setup/password','/signout'].includes(path))return text('Method not allowed',405);
+  let f;try{f=await form(req);}catch{return text('طلب غير صالح.',403);}
+  if(path==='/signout'){
+   if(token){const r=await call(env,'out',{token});if(!r.ok)return text('تعذّر تسجيل الخروج، جرّب مرة أخرى.',503);}
+   return go('/login',tag('session','',0));
+  }
+  if(path==='/login'){
+   const r=await call(env,'login',{email:f.get('email'),password:f.get('password')});
+   const x=await r.json();
+   if(r.ok&&id.test(x.token||''))return go('/',tag('session',x.token,lifetime));
+   const ready=await call(env,'ready').then(y=>y.json());
+   return page(req,'login',x.error||'unavailable',ready.ready,'',r.ok?503:r.status);
+  }
+  const flow=cookie(req,'flow');
+  if(!flow)return page(req,'setup','reload',true,random(),400);
+  if(path==='/setup'){
+   const r=await call(env,'send',{email:f.get('email'),flow}), x=await r.json();
+   if(!r.ok)return page(req,'setup',x.error||'unavailable',true,'',r.status);
+   return go('/setup/password');
+  }
+  const password=f.get('password');
+  if(password!==f.get('confirm'))return page(req,'verify','mismatch',true,'',400);
+  const code=(f.get('code')||'').trim().replace(/[٠-٩۰-۹]/g,d=>String(d.charCodeAt(0)&15));
+  const r=await call(env,'reset',{flow,code,password}),x=await r.json();
+  if(r.ok&&id.test(x.token||'')){
+   const result=go('/',tag('session',x.token,lifetime));
+   result.headers.append('Set-Cookie',tag('flow','',0));
+   return result;
+  }
+  return page(req,'verify',x.error||'unavailable',true,'',r.ok?503:r.status);
+ }
+ if(path==='/setup')return page(req,'setup','',true,cookie(req,'flow')||random());
+ if(path==='/setup/password')return cookie(req,'flow')?page(req,'verify'):go('/setup');
+ const auth=token?await call(env,'check',{token}):null;
+ if(auth&&auth.status===503)return text('تعذّر التحقق من الجلسة الآن. جرّب مرة أخرى.',503);
+ if(path==='/login'){
+  if(auth?.ok)return go('/');
+  const r=await call(env,'ready'),x=await r.json();
+  return page(req,'login',r.ok?'':'unavailable',x.ready,'',r.ok?200:503);
+ }
+ if(path==='/signout')return auth?.ok?page(req,'signout'):go('/login');
+ if(path==='/')return auth?.ok?replyAsset(req,'/index.html'):go('/login');
+ if(path==='/app.js')return auth?.ok?replyAsset(req,path):text('غير مصرّح.',403);
+ return text('غير موجود',404);
 }
 export default {async fetch(req,env){
  const u=new URL(req.url);
  if(u.protocol!=='https:'||u.hostname!==host)return text('Not found',404);
- if(!['GET','HEAD'].includes(req.method))return text('Method not allowed',405);
- if(!await ownerSession(req,env))return text('هذه مساحة شخصية. سجّل الدخول عبر الرابط المعتمد.',403);
- const path=u.pathname==='/'?'/index.html':u.pathname;
- if(!Object.hasOwn(assets,path))return text('غير موجود',404);
- const item=assets[path];
- return new Response(req.method==='HEAD'?null:bin64(item.data),{headers:{...headers,'Content-Type':item.type}});
+ try{return await routes(req,env,u);}catch{return text('تعذّر إكمال الطلب الآن. جرّب مرة أخرى.',503);}
 }};

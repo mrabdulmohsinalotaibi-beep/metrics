@@ -1,32 +1,76 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker from '../worker.js';
-test('worker serves only the configured owner on the deployed hostname',async()=>{
- const env={OWNER_EMAIL:'owner@example.invalid',ACCESS_AUDIENCE:'test-aud',ACCESS_ISSUER:'https://fixture.cloudflareaccess.com'};
- const keys=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
- const jwk={...await crypto.subtle.exportKey('jwk',keys.publicKey),kid:'fixture'};
- const old=globalThis.fetch;
- globalThis.fetch=async url=>{assert.equal(url,env.ACCESS_ISSUER+'/cdn-cgi/access/certs');return Response.json({keys:[jwk]});};
- const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
- const sign=async data=>{
-  const t=enc({alg:'RS256',kid:'fixture'})+'.'+enc({email:env.OWNER_EMAIL,iss:env.ACCESS_ISSUER,exp:Math.floor(Date.now()/1000)+600,aud:[env.ACCESS_AUDIENCE],...data});
-  return t+'.'+Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',keys.privateKey,new TextEncoder().encode(t))).toString('base64url');
- };
- try{
-  const url='https://metrics.athat.app';
-  assert.equal((await worker.fetch(new Request(url),env)).status,403);
-  for(const changes of [{email:'other@example.invalid'},{aud:['other']},{exp:1}]){
-   const token=await sign(changes);
-   assert.equal((await worker.fetch(new Request(url,{headers:{'Cf-Access-Jwt-Assertion':token}}),env)).status,403);
-  }
-  const token=await sign({});
-  const headers={'Cf-Access-Jwt-Assertion':token};
-  const ok=await worker.fetch(new Request(url,{headers}),env);
-  assert.equal(ok.status,200);
-  assert.match(ok.headers.get('Content-Security-Policy'),/connect-src 'none'/);
-  assert.match(await ok.text(),/من الدرجات/);
-  assert.equal((await worker.fetch(new Request(url+'/app.js',{headers}),env)).status,200);
-  assert.equal((await worker.fetch(new Request(url,{method:'POST',headers}),env)).status,405);
-  assert.equal((await worker.fetch(new Request('https://other.example.invalid',{headers}),env)).status,404);
- }finally{globalThis.fetch=old;}
+import vm from 'node:vm';
+import {readFile} from 'node:fs/promises';
+import {handleAuth} from '../auth.mjs';
+const origin='https://metrics.athat.app';
+const modCtx=vm.createContext({Response,Request,Headers,URL,URLSearchParams,Blob,TextEncoder,TextDecoder,crypto,atob,Date});
+const m=new vm.SourceTextModule(await readFile(new URL('../worker.js',import.meta.url),'utf8'),{context:modCtx});
+await m.link(async id=>{
+ if(id==='cloudflare:workers')return new vm.SyntheticModule(['DurableObject'],function(){this.setExport('DurableObject',class{});},{context:modCtx});
+ return new vm.SourceTextModule(await readFile(new URL('../'+id.slice(2),import.meta.url),'utf8'),{context:modCtx});
+});await m.evaluate();
+const worker=m.namespace.default;
+function setup(){
+ const fields=new Map(),mails=[];
+ const db={async get(k){return structuredClone(fields.get(k));},async put(k,v){fields.set(k,structuredClone(v));},async delete(k){for(const x of Array.isArray(k)?k:[k])fields.delete(x);},async list({prefix,limit}){return new Map([...fields].filter(([k])=>k.startsWith(prefix)).slice(0,limit));}};
+ let queue=Promise.resolve();db.transaction=function(fn){const p=queue.then(()=>fn(this));queue=p.catch(()=>{});return p;};
+ const env={OWNER_EMAIL:'owner@example.invalid',AUTH_KEY:'c'.repeat(64),OTP_FROM:'login@example.invalid',OTP_EMAIL:{send:async v=>mails.push(v)}};
+ env.AUTH={idFromName:s=>s,get:()=>({fetch:async r=>handleAuth(db,new URL(r.url).pathname.slice(1),await r.json(),env)})};
+ const doReq=async(path,{cookie,form,src=origin,site='same-origin'}={})=>worker.fetch(new Request(origin+path,{method:form?'POST':'GET',headers:{...(cookie?{Cookie:cookie}:{}),...(form?{Origin:src,'Content-Type':'application/x-www-form-urlencoded','Sec-Fetch-Site':site}:{})},...(form?{body:new URLSearchParams(form)}:{})}),env);
+ return {fields,mails,env,doReq,db};
+}
+const ck=(r,index=0)=>r.headers.getSetCookie()[index].split(';')[0];
+test('native owner setup, protected workspace, password only, reset/revoke and logout',async()=>{
+ const {doReq,mails,env,fields}=setup();
+ const first=await doReq('/');
+ assert.equal(first.status,303);assert.equal(first.headers.get('location'),'/login');
+ assert.equal((await doReq('/app.js')).status,403);
+ assert.equal((await doReq('/style.css')).status,200);
+ const login=await doReq('/login');assert.match(await login.text(),/عيّن كلمة المرور لأول مرة/);
+ const setupPage=await doReq('/setup');const flow=ck(setupPage);assert.match(setupPage.headers.get('set-cookie'),/Secure; HttpOnly; SameSite=Lax/);
+ assert.equal((await doReq('/setup',{cookie:flow,form:{email:'other@example.invalid'}})).status,303);
+ assert.equal(mails.length,0);
+ assert.equal((await doReq('/setup',{cookie:flow,form:{email:env.OWNER_EMAIL},src:'https://else.invalid'})).status,403);
+ assert.equal((await doReq('/setup',{cookie:flow,form:{email:env.OWNER_EMAIL}})).status,303);
+ assert.equal(mails.length,1);
+ const code=mails[0].text.match(/\b\d{6}\b/)[0],password='Synthetic workspace passphrase';
+ const payload={code,password,confirm:password};
+ const other=ck(await doReq('/setup'));
+ assert.equal((await doReq('/setup/password',{cookie:other,form:payload})).status,401);
+ assert.equal((await doReq('/setup/password',{cookie:flow,form:{...payload,confirm:'different'}})).status,400);
+ const enabled=await doReq('/setup/password',{cookie:flow,form:payload});
+ assert.equal(enabled.status,303);assert.equal(enabled.headers.get('location'),'/');
+ assert.equal(enabled.headers.getSetCookie().length,2);
+ const session=ck(enabled);
+ assert.notEqual(fields.get('credential').verify,password);
+ assert.equal(fields.get('credential').verify.length,64);
+ assert.equal((await doReq('/setup/password',{cookie:flow,form:payload})).status,401);
+ assert.match(await (await doReq('/',{cookie:session})).text(),/من الدرجات/);
+ assert.equal((await doReq('/app.js',{cookie:session})).status,200);
+ const normal=await doReq('/login',{form:{email:env.OWNER_EMAIL,password}});
+ assert.equal(normal.status,303);assert.equal(mails.length,1);
+ const otherSession=ck(normal);
+ assert.equal((await doReq('/signout',{cookie:session,form:{},src:'https://else.invalid'})).status,403);
+ assert.equal((await doReq('/signout',{cookie:session,form:{}})).status,303);
+ assert.equal((await doReq('/',{cookie:session})).status,303);
+ assert.equal((await doReq('/',{cookie:otherSession})).status,200);
+ const quota=fields.get('send-quota');fields.set('send-quota',quota.map(t=>t-120000));
+ const changedFlow=ck(await doReq('/setup'));
+ assert.equal((await doReq('/setup',{cookie:changedFlow,form:{email:env.OWNER_EMAIL}})).status,303);
+ const fresh=mails.at(-1).text.match(/\b\d{6}\b/)[0];
+ const newPass='Replacement workspace passphrase';
+ assert.equal((await doReq('/setup/password',{cookie:changedFlow,form:{code:fresh,password:newPass,confirm:newPass}})).status,303);
+ assert.equal((await doReq('/',{cookie:otherSession})).status,303);
+ assert.equal((await doReq('/login',{form:{email:env.OWNER_EMAIL,password}})).status,401);
+});
+test('OTP and password attempts are limited without revealing the email on send',async()=>{
+ const {doReq,env,mails}=setup();const flow=ck(await doReq('/setup'));
+ await doReq('/setup',{cookie:flow,form:{email:env.OWNER_EMAIL}});
+ assert.equal((await doReq('/setup',{cookie:flow,form:{email:env.OWNER_EMAIL}})).status,429);
+ const real=mails[0].text.match(/\b\d{6}\b/)[0],wrong=real==='111111'?'222222':'111111',pw='Long test password phrase';
+ for(let i=0;i<5;i++)assert.equal((await doReq('/setup/password',{cookie:flow,form:{code:wrong,password:pw,confirm:pw}})).status,401);
+ assert.equal((await doReq('/setup/password',{cookie:flow,form:{code:real,password:pw,confirm:pw}})).status,401);
+ for(let i=0;i<8;i++)assert.equal((await doReq('/login',{form:{email:env.OWNER_EMAIL,password:pw}})).status,401);
+ assert.equal((await doReq('/login',{form:{email:env.OWNER_EMAIL,password:pw}})).status,429);
 });

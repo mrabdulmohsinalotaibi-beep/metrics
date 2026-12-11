@@ -9,7 +9,8 @@
   "scripts": {
     "test": "node --test tests/core.test.mjs",
     "build": "node build.mjs",
-    "embed": "npm run build && node embed.mjs"
+    "embed": "npm run build && node embed.mjs",
+    "test:auth": "npm run embed && node --experimental-vm-modules --test tests/auth.test.mjs"
   },
   "keywords": [],
   "author": "",
