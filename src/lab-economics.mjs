@@ -1,7 +1,8 @@
-import {normalize,parseNumber} from './core.mjs';
+import {normalize} from './core.mjs';
 import {el,table,fmt,downloadRows,wireImport,wireArchive,lineChart,barChart} from './domain-lab-ui.mjs';
 import {simulateDID,simulateOLS} from './lab-economics-models.mjs';
 import {econModelFields,econModelReport,econModelPanels,econModelCsv,wireEconModels} from './lab-economics-models-ui.mjs';
+import {parseEconomicsMonth,economicMonthLabel,economicNumber,suggestEconomicFields,serializeEconomicDates} from './lab-economics-values.mjs';
 
 const requireValid=(v,m)=>{if(!v)throw Error(m);};
 const pct=v=>v==null?'—':fmt(v)+'٪';
@@ -9,24 +10,15 @@ const gap=null;
 const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
 
 // Month keys (year * 12 + zero-based month) avoid timezone and leap-day drift.
-export function parseMonth(value){
- if(value instanceof Date){const y=value.getUTCFullYear();return Number.isFinite(y)&&y>=1900&&y<=9999?y*12+value.getUTCMonth():gap;}
- if(typeof value!=='string')return gap;
- const m=normalize(value).match(/^(\d{4})[-/](\d{1,2})(?:[-/](\d{1,2}))?$/);
- if(!m)return gap;
- const y=Number(m[1]),mo=Number(m[2]),d=m[3]===undefined?1:Number(m[3]);
- if(y<1900||y>9999||mo<1||mo>12||d<1||d>new Date(Date.UTC(y,mo,0)).getUTCDate())return gap;
- return y*12+mo-1;
-}
-export const monthLabel=k=>`${Math.floor(k/12)}-${String(k%12+1).padStart(2,'0')}`;
-const rate=(current,base)=>base!==undefined&&base>0?(current/base-1)*100:gap;
+export const parseMonth=parseEconomicsMonth,monthLabel=economicMonthLabel;
+const rate=(current,base)=>{const r=base>0?(current/base-1)*100:NaN;return Number.isFinite(r)?r:gap;};
 export function summarizeMonths(rows,{month=0,value=1}={}){
  requireValid(month!==value,'اختر عمودًا للشهر وآخر للقيمة.');
  const m=new Map();let excluded=0;
- for(const r of rows){const k=parseMonth(r[month]);const p=parseNumber(r[value]);
-  if(k===gap||!p||p.pct||Math.abs(p.value)>1e12){excluded++;continue;}
+ for(const r of rows){const k=parseMonth(r[month]),y=economicNumber(r[value]);
+  if(k===gap||y===null){excluded++;continue;}
   if(m.has(k))throw Error('الشهر '+monthLabel(k)+' مكرر؛ اجمع قيمه أولًا حسب طبيعة المؤشر.');
-  m.set(k,p.value);
+  m.set(k,y);
  }
  requireValid(m.size>=2,'أدخل شهرين صالحين على الأقل بصيغة YYYY-MM وقيم رقمية.');
  const ordered=[...m].sort((a,b)=>a[0]-b[0]);
@@ -116,8 +108,8 @@ const markup=`
   <form id="econ-run-form"><div class="lab-fields">
    <label>نوع التحليل<select id="econ-mode"><option value="trend">الاتجاه والنمو الشهري والسنوي</option><option value="forecast">الاتجاه والنمو والتنبؤ</option><option value="ols">الانحدار الخطي المتعدد</option><option value="did">تقييم سياسة: الفرق في الفروق</option></select></label>
    <label id="econ-month-wrap">عمود الشهر<select id="econ-month"></select></label><label id="econ-value-wrap">عمود قيمة المؤشر<select id="econ-value"></select></label>
-   <label id="econ-horizon-wrap" hidden>أفق التنبؤ بالأشهر<input type="number" min="1" max="12" step="1" value="6" id="econ-horizon"></label>
-   <label id="econ-holdout-wrap" hidden>عدد أشهر اختبار الدقة<input type="number" min="1" max="12" step="1" value="6" id="econ-holdout"></label>
+   <label id="econ-horizon-wrap" hidden>أفق التنبؤ بالأشهر<input type="number" min="1" max="12" step="1" value="6" id="econ-horizon" required disabled></label>
+   <label id="econ-holdout-wrap" hidden>عدد أشهر اختبار الدقة<input type="number" min="1" max="12" step="1" value="6" id="econ-holdout" required disabled></label>
   </div>${econModelFields}<div class="lab-actions"><button class="button dark" type="submit">حلّل المؤشر</button><button class="button light" type="button" id="econ-raw">نزّل البيانات الخام CSV</button></div></form>
  </section>
  <section class="panel" id="econ-result" hidden aria-labelledby="econ-result-title">
@@ -132,7 +124,7 @@ function makeReport(series,future,source,synthetic){
  const {points,first,last,overall,meanChange,average,missing,excluded}=series;
  let insight='الفترة من '+monthLabel(first.k)+' إلى '+monthLabel(last.k)+'. '; 
  if(overall!=null) insight+=(overall===0?'القيمة الأخيرة تساوي الأولى. ':'تغيرت القيمة الأخيرة عن الأولى بنسبة '+pct(overall)+'. ');
- else insight+='لا تُحسب نسبة التغير الإجمالية لأن قيمة البداية ليست موجبة. ';
+ else insight+='لا تُحسب نسبة التغير الإجمالية إذا كانت قيمة البداية غير موجبة أو النسبة خارج نطاق الحساب. ';
  if(missing)insight+='يوجد '+fmt(missing)+' شهرًا غير متوفر؛ الرسم يعرض القيم المرصودة فقط ولا يعوّض الناقص. ';
  if(future){
   const f=future.bestValidation??future.best;
@@ -158,7 +150,7 @@ export function installEconomics(root){
  const models=wireEconModels(root,()=>state,clear);
  function modeChanged(){const mode=$('mode').value,isSeries=mode==='trend'||mode==='forecast';
   $('month-wrap').hidden=$('value-wrap').hidden=!isSeries;
-  $('horizon-wrap').hidden=$('holdout-wrap').hidden=mode!=='forecast';
+  $('horizon-wrap').hidden=$('holdout-wrap').hidden=$('horizon').disabled=$('holdout').disabled=mode!=='forecast';
   $('ols-wrap').hidden=mode!=='ols';$('did-wrap').hidden=mode!=='did';clear();
  }
  function render(report){
@@ -185,8 +177,8 @@ export function installEconomics(root){
   if(headers.length<2)throw Error('يحتاج الملف عمودين على الأقل.');
   state={headers,rows,synthetic,design,source:synthetic?simSource:'بيانات مستوردة محليًا'+(label?' من '+String(label).slice(0,70):'')};
   options($('month'),headers);options($('value'),headers);
-  const month=headers.findIndex(h=>/(شهر|تاريخ|الفترة|month|date|period)/i.test(normalize(h))),selected=Math.max(month,0);
-  $('month').value=String(selected);$('value').value=String(selected===0?1:0);
+  const suggested=suggestEconomicFields(headers,rows);
+  $('month').value=String(suggested.month);$('value').value=String(suggested.value);
   if(design)$('mode').value=design;
   models.configure(state);modeChanged();$('source').textContent=state.source+'؛ '+fmt(rows.length)+' صف.';$('analysis').hidden=false;
  }
@@ -199,7 +191,9 @@ export function installEconomics(root){
  });
  $('mode').addEventListener('change',modeChanged);
  for(const id of ['month','value','horizon','holdout'])$(id).addEventListener('change',clear);
- $('run-form').addEventListener('submit',e=>{e.preventDefault();clear();if(!state)return;
+ $('run-form').addEventListener('submit',e=>{e.preventDefault();
+  if(resetImport.pending?.()){status('اعتمد معاينة الملف الجديد أو تجاهلها قبل التحليل. لم يتغيّر التقرير السابق.');return;}
+  clear();if(!state)return;
   try{const mode=$('mode').value;
    if(mode==='ols'||mode==='did')render(econModelReport(root,state,mode));
    else{const monthly=summarizeMonths(state.rows,{month:number('month'),value:number('value')});
@@ -208,7 +202,7 @@ export function installEconomics(root){
    status('تم تحليل المؤشر.');$('result-title').focus({preventScroll:true});
   }catch(e){status(e.message);}
  });
- $('raw').addEventListener('click',()=>state&&downloadRows(state.synthetic?'athat-simulated-economics.csv':'athat-selected-economics.csv',[state.headers,...state.rows]));
+ $('raw').addEventListener('click',()=>state&&downloadRows(state.synthetic?'athat-simulated-economics.csv':'athat-selected-economics.csv',[state.headers,...serializeEconomicDates(state.rows)]));
  $('csv').addEventListener('click',()=>{if(!result)return;const r=result,f=r.forecast;
   const body=r.kind==='ols'||r.kind==='did'?econModelCsv(r):[[],['الشهر','قيمة المؤشر','التغير الشهري (٪)','التغير السنوي (٪)'],...r.summary.map(a=>a.map(nullable)),...(f?[[],['مدة الاختبار',f.holdout],['بداية الاختبار',f.start],['طريقة التنبؤ',f.best],...(f.arimaDetail?[['طريقة ARIMA',f.arimaDetail]]:[]),['الطريقة','MAE','RMSE'],...f.comparison,[],['شهر الاختبار','القيمة الفعلية','التنبؤ'],...f.validation,[],['الشهر','القيمة المتوقعة'],...f.future]:[])];
   downloadRows('athat-economics-report.csv',[[r.title],[r.source],[r.insight],[],...r.metrics,...body]);

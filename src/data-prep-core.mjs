@@ -32,9 +32,23 @@ export function pickDataSheet(sheets,{grade=false}={}){
   if(!Array.isArray(s.data)||s.data.filter(r=>!isEmpty(r)).length<2)return;
   if(fallback<0)fallback=i;
   const g=suggestTableHeader(s.data);
-  if(grade){const m=guessMap(s.data[g.index]||[]),points=(m.score!==''?20:0)+(m.id!==''?10:0)+(m.grade!==''?3:0)+(m.max!==''?3:0)+Math.min(4,g.score||0)*.1;if(points>bestPoints){best=i;bestPoints=points;}}
-  else if(best<0&&g.strong)best=i;
+  if(!grade&&!g.strong)return;
+  const count=s.data.slice(g.index+1).reduce((n,row)=>n+(!isEmpty(row)&&row.filter(x=>!empt(x)).length>=2?1:0),0);
+  const sample=s.data.slice(g.index+1,g.index+26);
+  const concrete=sample.filter(r=>r.some(v=>parseNumber(v)||v instanceof Date)).length;
+  const evidence=Math.min(9,Math.log2(1+count)*1.25)+Math.min(4,concrete*.4);
+  let points=(g.score||0)*.25+evidence;
+  if(grade){const m=guessMap(s.data[g.index]||[]);points+=(m.score!==''?20:0)+(m.id!==''?10:0)+(m.grade!==''?3:0)+(m.max!==''?3:0);}
+  if(points>bestPoints){best=i;bestPoints=points;}
  });return best<0?fallback:best;
+}
+export function preparationRisk(prep,hint){
+ if(!prep)return 'تعذّر تجهيز الورقة. غيّر النطاق ثم حدّث المعاينة.';
+ const d=prep.diagnostics;
+ if(!hint.strong)return 'العناوين غير واضحة. راجع صف العناوين ثم اعتمد البيانات.';
+ if(d.discontinuities.length)return 'رُصدت عناوين أخرى وسط الجدول. اختر نطاق الجدول الذي تريد تحليله، ثم اعتمد البيانات.';
+ if(d.totals>d.removedTotals||d.repeated>d.removedRepeated)return 'توجد إجماليات أو عناوين مكررة. راجع استبعادها ثم اعتمد البيانات قبل التحليل.';
+ return '';
 }
 export function cleanTable(input,opts={}){
  if(!Array.isArray(input)||input.length>limitRows+2||input.some(r=>!Array.isArray(r)||r.length>limitCols))throw Error('حد الورقة ٥٠ ألف صف بيانات و٣٠٠ عمود.');
@@ -52,7 +66,7 @@ export function cleanTable(input,opts={}){
   let name=base,k=1;while(allNames.has(canonical(name)))name=base+' ('+(++k)+')';
   if(name!==base)columnsChanged++;allNames.add(canonical(name));return name;
  });
- const rows=[],lineNumbers=[],seen=new Set(),d={pre:start,tail:input.length-end,blanks:0,trimmed:0,duplicates:0,removedDuplicates:0,totals:0,removedTotals:0,repeated:0,removedRepeated:0,emptyCols:width-cols.length,inferred,columnsChanged,missing:0};
+ const rows=[],lineNumbers=[],seen=new Set(),d={pre:start,tail:input.length-end,blanks:0,trimmed:0,duplicates:0,removedDuplicates:0,totals:0,removedTotals:0,repeated:0,removedRepeated:0,emptyCols:width-cols.length,inferred,columnsChanged,missing:0,discontinuities:[]};
  const sourceHeaders=cols.map(j=>canonical(input[start]?.[j]));
  const columnMeta=headers.map((name,j)=>({name,index:cols[j]+1,present:0,missing:0,kinds:{}}));
  for(let i=start+count;i<end;i++){
@@ -62,6 +76,10 @@ export function cleanTable(input,opts={}){
   const repeat=!opts.two&&sourceHeaders.filter(x=>x).length>=2&&r.every((v,k)=>canonical(v)===sourceHeaders[k]);
   const key=JSON.stringify(r.map(v=>empt(v)?null:v instanceof Date?['date',v.getTime()]:v)),dup=seen.has(key);seen.add(key);
   if(total)d.totals++;if(repeat)d.repeated++;if(dup)d.duplicates++;
+  if(!repeat&&!total&&d.discontinuities.length<8){
+   const present=r.filter(v=>!empt(v));
+   if(present.length>=2&&present.every(v=>typeof v==='string'&&!parseNumber(v))&&new Set(present.map(canonical).filter(v=>known.test(v))).size>=2)d.discontinuities.push(i+1);
+  }
   if(total&&opts.totals){d.removedTotals++;continue;}if(repeat&&opts.repeated){d.removedRepeated++;continue;}if(dup&&opts.duplicates){d.removedDuplicates++;continue;}
   rows.push(r);lineNumbers.push(i+1);
   r.forEach((v,k)=>{const c=columnMeta[k];if(empt(v)){d.missing++;c.missing++;}else{c.present++;const kind=valueKind(v);c.kinds[kind]=(c.kinds[kind]||0)+1;}});

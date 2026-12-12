@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {scoreSurvey,simulateSurvey} from '../src/lab-psychology.mjs';
+import {auditSurveyParticipants,scoreSurvey,simulateSurvey} from '../src/lab-psychology.mjs';
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-12,[a,b]);
 test('perfect coherence only after correct reverse scoring',()=>{
  const raw=[[1,5],[2,4],[3,3],[4,2],[5,1]];
@@ -28,4 +28,10 @@ test('seed reproducible and subscale works',()=>{
  const s=scoreSurvey(x.rows,{indices:[1,2,3],reversed:[3]});
  assert.equal(s.n,200);assert.ok(s.alpha>.6&&s.alpha<1);
  assert.throws(()=>scoreSurvey(x.rows,{indices:[1,2],reversed:[3]}),/العكسي/);
+});
+
+test('participant audit distinguishes identically answered rows from repeated IDs and preserves leading zero',()=>{
+ const raw=[['٠٠١',2,4],['002',2,4],['1',2,4],[null,2,4],[' 001 ',3,3],['001',2,4]];
+ assert.deepEqual(auditSurveyParticipants(raw,0),{missing:1,repeatedRows:2,duplicateIds:1});
+ assert.throws(()=>auditSurveyParticipants(raw,-1),/معرّف مشارك/);
 });

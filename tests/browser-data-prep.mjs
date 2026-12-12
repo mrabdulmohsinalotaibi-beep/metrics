@@ -41,6 +41,18 @@ try {
  const s=p.locator('#stat-lab .data-prep');await s.waitFor();
  assert.equal(await p.locator('#lab-analysis').isVisible(),false);
  await s.getByRole('button',{name:'اعتمد البيانات'}).click();await p.locator('#lab-analysis').waitFor();
+ await go('stat-lab');
+ await p.locator('#lab-upload').setInputFiles(csv('noisy-total.tsv','المجموعة\tالقيمة\nأ\t-5\nأ\t-5\nالمجموعة\tالقيمة\nالمجموع\t-10'));
+ const hold=p.locator('#stat-lab .data-prep');await hold.waitFor();
+ await p.locator('#lab-status').getByText(/توجد إجماليات أو عناوين مكررة/).waitFor();
+ await p.locator('#lab-run').click();await p.locator('#lab-status').getByText(/اعتمد معاينة الملف الجديد/).waitFor();
+ assert.equal(await p.locator('#lab-result').isVisible(),false);
+ await hold.getByLabel('استبعد صفوف الإجماليات المعروفة').check();await hold.getByLabel('استبعد العناوين المكررة وسط الجدول').check();
+ const downloading=p.waitForEvent('download');await hold.getByRole('button',{name:'نزّل النسخة النظيفة CSV'}).click();const clean=await downloading;const raw=await readFile(await clean.path(),'utf8');assert.match(raw,/"-5"/);assert.doesNotMatch(raw,/'-5/);
+ await hold.getByRole('button',{name:'اعتمد البيانات'}).click();await p.locator('#lab-x').selectOption('1');await p.locator('#lab-run').click();await p.locator('#lab-result').waitFor();assert.match(await p.locator('#lab-result-source').textContent(),/٢ صف/);
+ await p.locator('#lab-sd').fill('0');await p.locator('#lab-design').selectOption('chi');await p.getByRole('button',{name:'ولّد البيانات'}).click();
+ assert.equal(await p.locator('#lab-sd').isDisabled(),true);
+ assert.match(await p.locator('#lab-source').textContent(),/مولّدة/);
  assert.deepEqual(errors,[]);
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);
  console.log('PASS messy CSV preview, preserved zero, grade reshape, economic analysis and unclear-header review.');

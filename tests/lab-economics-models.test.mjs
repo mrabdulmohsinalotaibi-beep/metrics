@@ -50,4 +50,11 @@ test('DID supports Excel Dates and Arabic before/after, never sorts mixed data b
  assert.deepEqual(didChoices([[1,new Date('2024-02-01Z'),'معالج'],[2,'٢٠٢٤-٠١','مقارن']],{period:1,group:2}).periods.map(r=>r[1]),['2024-01','2024-02']);
  assert.deepEqual(didChoices([[1,1,'معالج'],[2,'بعد','مقارن']],{period:1,group:2}).periods,[]);
 });
+test('DiD dropdown ignores unusable row labels, handles ISO exports and signed relative times',()=>{
+ const rows=[['الوحدة','الفترة','المجموعة',null],['id1','2024-01-01T00:00:00.000Z','معالج',1],['id2','2024-02-01T00:00:00.000Z','مقارن',1],['','2024-03-01T00:00:00.000Z','مجموعة غير صالحة',0],['المجموع','-',null,22]];
+ const c=didChoices(rows,{period:1,group:2,unit:0});
+ assert.equal(c.groups.length,2);
+ assert.deepEqual(c.periods.map(r=>r[1]),['2024-01','2024-02']);
+ assert.deepEqual(didChoices([[1,"'-1",'مقارن'],[2,1,'معالج']],{period:1,group:2,unit:0}).periods,[[-1,'-1'],[1,'1']]);
+});
 test('both simulations are reproducible',()=>{assert.deepEqual(simulateOLS({seed:7}),simulateOLS({seed:7}));assert.notDeepEqual(simulateDID({seed:0}),simulateDID({seed:1}));});

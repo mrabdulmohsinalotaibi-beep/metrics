@@ -2,11 +2,14 @@ import {el,table,fmt,downloadRows,wireImport,wireArchive,lineChart} from './doma
 import {binaryMatrix,irtLimits,fitIRT,mhDif,irtDemo,irtAbilities} from './irt-core.mjs';
 import {normalize} from './core.mjs';
 const setOptions=(s,items,blank)=>{const x=blank?[['',blank],...items]:items;s.replaceChildren(...x.map(([v,t])=>{const o=el('option',t);o.value=v;return o}));};
+const cleanLabel=label=>normalize(label).replace(/[أإآ]/g,'ا').toLowerCase().trim();
+const groupLabel=label=>/^(?:المجموعة|مجموعة|group|المجموعة المقارنة|المجموعة المرجعية)$/.test(cleanLabel(label));
+const metadataLabel=label=>groupLabel(label)||/^(?:(?:رقم|رمز|اسم|معرف|هوية) (?:الطالب|الطالبة|المشارك|المستجيب|السجل)|(?:student|participant|respondent|record) [ _-]?(?:id|name|number)|id|name|الجنس|النوع|gender|sex|الصف|الفصل|المدرسة|المرحلة|grade|class|school|section|الدرجة الكلية|المجموع الكلي|total|total score)$/.test(cleanLabel(label).replace(/[_-]/g,' '));
 const synthetic=(d,j)=>d.rows.slice(0,80).filter(r=>['0','1'].includes(normalize(r[j]))).length>=Math.min(d.rows.length,80)*.75;
 export function installIRT(root){
  root.classList.add('domain-work');
  root.innerHTML=`<h2>معمل راش ونظرية الاستجابة للمفردة</h2><p>عاير فقرات اختبار ثنائية التصحيح، وقارن أداء الفقرة بين مجموعتين عند مستوى تحصيل قريب. التحليل يجري على هذا الجهاز؛ ولا تُحفظ تقديرات القدرات الفردية في الأرشيف.</p>
- <section class="panel no-print"><h3>١. اختر بيانات الاستجابة</h3><p>صف لكل مشارك، عمود لكل فقرة. استخدم ١ للصحيح و٠ للخاطئ، واترك المفقود فارغًا. أزل أعمدة الأسماء والهوية قبل الاستيراد. التقارير تحفظ المؤشرات الإجمالية فقط، مع عناوين الفقرات.</p>
+ <section class="panel no-print"><h3>١. اختر بيانات الاستجابة</h3><p>صف لكل مشارك، عمود لكل فقرة. استخدم ١ للصحيح و٠ للخاطئ، واترك المفقود فارغًا. أزل أعمدة الأسماء والهوية قبل الاستيراد. التقارير تحفظ المؤشرات الإجمالية فقط، مع عناوين الفقرات. لا تستبعد الصفوف المتطابقة لمجرد تشابه الإجابات؛ قد تخص مشاركين مختلفين.</p>
  <div class="lab-fields"><label>ملف CSV أو Excel<input type="file" data-irt-file accept=".csv,.tsv,.xlsx"></label><label data-irt-sheet-wrap hidden>ورقة العمل<select data-irt-sheet></select></label></div>
  <button type="button" class="button light" data-irt-demo>جرّب كشفًا وهميًا</button> <button type="button" class="button light" data-irt-template>تنزيل مثال CSV</button>
  <p data-irt-source>لا يوجد كشف محدّد.</p></section>
@@ -36,16 +39,18 @@ export function installIRT(root){
  const updateGroup=()=>{
   const g=q('group').value;
   for(const c of q('cols').querySelectorAll('input')){
-   c.disabled=model()==='dif'&&g!==''&&c.value===g;
+   c.disabled=g!==''&&c.value===g;
+   if(c.disabled)c.checked=false;
   }
  };
  function use(d){
   clear();data=d;q('source').textContent=d.label+' · '+fmt(d.rows.length)+' صف.';
-  const candidates=d.headers.map((label,j)=>[j,label]),binary=candidates.filter(([j])=>synthetic(d,j));
+  const candidates=d.headers.map((label,j)=>[j,label]),binary=candidates.filter(([j,label])=>!metadataLabel(label)&&synthetic(d,j));
   const preferred=new Set(binary.slice(0,irtLimits.items).map(([j])=>j));
+  if(binary.length>irtLimits.items)q('source').textContent+=' · ظهر أكثر من ٤٠ عمودًا ثنائيًا؛ اختير أول ٤٠ فقط. راجع اختيارك قبل التحليل.';
   q('cols').replaceChildren(...candidates.map(([j,label])=>{const l=el('label'),i=el('input');i.type='checkbox';i.value=j;i.checked=preferred.has(j);i.addEventListener('change',clear);l.append(i,document.createTextNode(' '+label));return l;}));
   setOptions(q('group'),candidates,'اختر عمودًا');
-  const named=candidates.find(([,label])=>/^(?:المجموعة|مجموعة|group)$/iu.test(label));
+  const named=candidates.find(([,label])=>groupLabel(label));
   if(named)q('group').value=named[0];
   groups();updateGroup();
  }
@@ -87,11 +92,13 @@ export function installIRT(root){
   if(r.model!=='dif'&&r.converged&&abilityMatrix&&r.items.every(i=>i.a!=null&&i.b!=null)){
    const box=el('div'),button=el('button','اعرض تقديرات القدرة دون أسماء (EAP)'),save=el('button','نزّل تقديرات القدرة CSV'),preview=el('div');
    box.className='no-print';button.className=save.className='button light';button.type=save.type='button';save.hidden=true;
-   box.append(el('p','تقديرات استكشافية على المقياس المعياري. تظهر برقم تسلسلي حسب موضع الصف في الكشف المستورد، ولا تُحفظ أو تتزامن. استخدم الانحراف المعياري البعدي لتبيّن عدم اليقين؛ لا تستخدمها لاتخاذ قرارات فردية.'),button,save,preview);
+   const fromFile=Array.isArray(data?.lineNumbers);
+   const rowLabel=fromFile?'رقم الصف في الملف':'تسلسل الصف';
+   box.append(el('p','تقديرات استكشافية على المقياس المعياري. تظهر دون أسماء أو معرّفات '+(fromFile?'بحسب موضع الصف في الملف الأصلي':'بحسب ترتيب الصف في المثال')+'، ولا تُحفظ أو تتزامن. رقم الصف لا يعني إخفاء الهوية عن من لديه الملف الأصلي. استخدم الانحراف المعياري البعدي لتبيّن عدم اليقين؛ لا تستخدمها لاتخاذ قرارات فردية.'),button,save,preview);
    out.append(box);
    button.onclick=()=>{
     if(!abilityMatrix||result!==r)return;
-    const values=irtAbilities(abilityMatrix,r), headers=['تسلسل الصف','القدرة θ (EAP)','الانحراف المعياري البعدي'];
+    const values=irtAbilities(abilityMatrix,r), headers=[rowLabel,'القدرة θ (EAP)','الانحراف المعياري البعدي'];
     const rows=values.map(x=>[x.row,x.theta,x.sd]);
     preview.replaceChildren(el('p','المعاينة لأول '+fmt(Math.min(50,rows.length))+' صفًا؛ التنزيل يشمل جميع الاستجابات المستخدمة.'),table(headers,rows.slice(0,50)));
     save.hidden=false;save.onclick=()=>downloadRows('athat-metrics-summary.csv',[headers,...rows]);
@@ -99,6 +106,7 @@ export function installIRT(root){
   }
  }
  q('run').onclick=async()=>{
+  if(invalidate.pending()){status('اعتمد معاينة الملف الجديد أو تجاهلها قبل التحليل.');return;}
   if(!data){status('استورد كشفًا أو افتح المثال أولًا.');return;}
   clear();const seq=request,chosen=model();q('run').disabled=true;status('جارٍ التحليل محليًا…');
   try{
@@ -119,5 +127,5 @@ export function installIRT(root){
  };
  q('print').onclick=()=>{if(result){document.body.classList.remove('item-printing');window.print();}};
  q('export').onclick=()=>{if(result){const {headers,rows}=asRows(result);if(result.model==='dif')rows.forEach((row,i)=>{row[4]=result.items[i].p;row[5]=result.items[i].adjusted;});downloadRows('athat-metrics-summary.csv',[[result.title],['المستخدمة',result.n,'المفقودة',result.missing,'غير الثنائية',result.invalid],headers,...rows]);}};
- wireArchive({root,section:'irt',current:()=>result,restore:r=>{abilityMatrix=null;render(r);},status});
+ wireArchive({root,section:'irt',current:()=>result,restore:r=>{clear();render(r);},status});
 }

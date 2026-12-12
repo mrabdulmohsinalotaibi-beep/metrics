@@ -51,14 +51,14 @@ export function installStatLab(){
  wireArchive({root:$('stat-lab'),section:'statistics',current:()=>result,restore:r=>{result=r;$('lab-result-title').textContent=r.method;$('lab-result-source').textContent=r.source;$('lab-interpretation').textContent=r.sentence;$('lab-result-table').replaceChildren(table(['المؤشر','القيمة'],r.rows));$('lab-breakdown').replaceChildren(...(r.breakdown?[table(r.breakdown.headers,r.breakdown.rows)]:[]));$('lab-chart').replaceChildren(el('figcaption','حُفظ الملخص فقط، دون الرسم المرتبط بالبيانات الخام.'));resultBox.hidden=false;},status});
  function clearResult(){result=null;$('lab-result').hidden=true;}
  function methodChanged(){const k=$('lab-method').value;$('lab-hint').textContent=hint[k];$('lab-y-wrap').hidden=k==='describe';clearResult();}
- function simSettings(){const k=$('lab-design').value;$('lab-signal-wrap').hidden=k==='describe';$('lab-mean-wrap').hidden=$('lab-sd-wrap').hidden=k==='chi';$('lab-signal-label').textContent=k==='correlation'?'ارتباط مستهدف من −٠٫٩٩ إلى ٠٫٩٩':k==='chi'?'فرق احتمال «نعم» من −٠٫٩٦ إلى ٠٫٩٦':k==='paired'?'فرق متوسط مستهدف (بعدي ناقص قبلي)':'فرق المتوسط المستهدف بين المجموعات المتجاورة';
+ function simSettings(){const k=$('lab-design').value;$('lab-signal-wrap').hidden=k==='describe';$('lab-mean-wrap').hidden=$('lab-sd-wrap').hidden=$('lab-mean').disabled=$('lab-sd').disabled=k==='chi';$('lab-signal').disabled=k==='describe';$('lab-signal-label').textContent=k==='correlation'?'ارتباط مستهدف من −٠٫٩٩ إلى ٠٫٩٩':k==='chi'?'فرق احتمال «نعم» من −٠٫٩٦ إلى ٠٫٩٦':k==='paired'?'فرق متوسط مستهدف (بعدي ناقص قبلي)':'فرق المتوسط المستهدف بين المجموعات المتجاورة';
   const e=$('lab-signal');e.min=k==='correlation'?'-.99':k==='chi'?'-.96':'-10000';e.max=k==='correlation'?'.99':k==='chi'?'.96':'10000';e.value=k==='correlation'?'.55':k==='chi'?'.28':'5';
  }
  function use(data,type,design){state={...data,type};const list=data.headers.map((h,i)=>[i,normalize(h)||('عمود '+fmt(i+1))]);labels($('lab-x'),list);labels($('lab-y'),list);$('lab-method').value=design||suggested||'describe';$('lab-x').value=data.headers.length>1&&data.headers[0]==='معرف افتراضي'?'1':'0';$('lab-y').value=data.headers.length>2&&data.headers[0]==='معرف افتراضي'?'2':'1';$('lab-analysis').hidden=false;
   $('lab-preview').replaceChildren(table(data.headers,data.rows.slice(0,10)));$('lab-source').textContent=(type==='sim'?'بيانات افتراضية مولّدة، وليست نتائج فعلية':'ملف مستورد؛ المعالجة محلية')+' · '+fmt(data.rows.length)+' صف';$('lab-raw').hidden=false;methodChanged();
  }
  const resetImport=wireImport({file:$('lab-upload'),sheet:$('lab-sheet'),sheetWrap:$('lab-sheet-wrap'),status,use:data=>use(data,'file'),announce:'تمت قراءة الملف. اختر التحليل والأعمدة.'});
- $('lab-form').addEventListener('submit',e=>{e.preventDefault();try{const val=id=>Number($(id).value),k=$('lab-design').value;if(!['lab-n','lab-seed'].every(id=>$(id).value.trim()))throw Error('أدخل حجم العينة والبذرة.');const d=simulate({n:val('lab-n'),seed:val('lab-seed'),design:k,mean:val('lab-mean'),sd:val('lab-sd'),signal:val('lab-signal')});resetImport();use(d,'sim',k);status('تم توليد البيانات. تقدر تحللها أو تنزّلها خام.');}catch(e){status(e.message);}});
+ $('lab-form').addEventListener('submit',e=>{e.preventDefault();try{const val=id=>Number($(id).value),k=$('lab-design').value;if(!['lab-n','lab-seed'].every(id=>$(id).value.trim()))throw Error('أدخل حجم العينة والبذرة.');const d=simulate({n:val('lab-n'),seed:val('lab-seed'),design:k,mean:k==='chi'?0:val('lab-mean'),sd:k==='chi'?1:val('lab-sd'),signal:k==='describe'?0:val('lab-signal')});resetImport();use(d,'sim',k);status('تم توليد البيانات. تقدر تحللها أو تنزّلها خام.');}catch(e){status(e.message);}});
  $('lab-design').addEventListener('change',simSettings);simSettings();
  for(const b of document.querySelectorAll('[data-lab-choice]')){
   b.setAttribute('aria-pressed','false');
@@ -72,7 +72,7 @@ export function installStatLab(){
  }
  $('lab-method').addEventListener('change',methodChanged);for(const id of ['lab-x','lab-y'])$(id).addEventListener('change',clearResult);
  $('lab-raw').addEventListener('click',()=>state&&download(state.type==='sim'?'athat-simulated-data.csv':'athat-selected-data.csv',delimited([state.headers,...state.rows])));
- $('lab-run').addEventListener('click',()=>{clearResult();try{
+ $('lab-run').addEventListener('click',()=>{if(resetImport.pending()){status('اعتمد معاينة الملف الجديد أو تجاهلها قبل التحليل.');return;}clearResult();try{
   if(!state)return;const k=$('lab-method').value,x=Number($('lab-x').value),y=Number($('lab-y').value);if(k!=='describe'&&x===y)throw Error('اختر عمودين مختلفين.');
   const z=analyze(k,state.rows,{x,y,number:numeric,category});
   const rows=[['عدد السجلات المستخدمة',z.used],['المستبعدة لنقص القيم أو عدم صلاحيتها',z.excluded]];

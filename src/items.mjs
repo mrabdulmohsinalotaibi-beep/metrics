@@ -1,9 +1,9 @@
 import {wireImport} from './domain-lab-ui.mjs';
-import {cleanTable,pickDataSheet,suggestTableHeader} from './data-prep-core.mjs';
+import {cleanTable,pickDataSheet,suggestTableHeader,preparationRisk} from './data-prep-core.mjs';
 import {showWorkspace} from './workspace-nav.mjs';
 import {prepareItems,analyzeItems} from './item-core.mjs';
 import {csvCell} from './core.mjs';
-import {readTables} from './read-tables.mjs';
+import {readTablesWithDeadline} from './read-tables.mjs';
 
 export function installItems({save,onChanged}){
  const $=s=>document.getElementById('item-'+s),make=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
@@ -61,11 +61,10 @@ export function installItems({save,onChanged}){
   if(inputs.has(input))return inputs.get(input);
   const file=pendingFiles.get(input)||input.files?.[0];
   if(!file)throw Error('اختر ملف الإجابات ومفتاح التصحيح أولًا.');
-  const sheets=await readTables(file),index=pickDataSheet(sheets);
+  const sheets=await readTablesWithDeadline(file),index=pickDataSheet(sheets);
   if(index<0)throw Error('الملف فارغ.');
   const raw=sheets[index].data,s=suggestTableHeader(raw);
-  if(!s.strong)throw Error('العناوين غير واضحة. راجع معاينة هذا الملف واعتمد صف العناوين.');
-  const first=cleanTable(raw);return [first.headers,...first.rows];
+  const first=cleanTable(raw),question=preparationRisk(first,s);if(question)throw Error(question);return [first.headers,...first.rows];
  }
  function persist(){
   if(demo||!dataset||!results)return Promise.resolve();

@@ -46,7 +46,7 @@ export function wireEconModels(root,getState,clear){
  }
  function choices(){
   const data=getState();if(!data)return;
-  const t=$('did-treated').value,p=$('did-post').value,cs=didChoices(data.rows,{period:col($('did-period')),group:col($('did-group'))});
+  const t=$('did-treated').value,p=$('did-post').value,cs=didChoices(data.rows,{period:col($('did-period')),group:col($('did-group')),unit:col($('did-unit'))});
   const groupLimit=cs.groups.length===2,periodLimit=cs.periods.length>=2&&cs.periods.length<=120;
   select($('did-treated'),[['','اختر المجموعة'],...(groupLimit?cs.groups.map(g=>[g,g]):[])],groupLimit&&cs.groups.includes(t)?t:'');
   const periods=periodLimit?cs.periods.slice(1):[];
@@ -70,8 +70,8 @@ export function wireEconModels(root,getState,clear){
   $('ols-confirm').checked=data.design==='ols';$('did-confirm').checked=data.design==='did';
  }
  $('ols-y').addEventListener('change',()=>{predictors(selectedPredictors());clear();});
- for(const id of ['did-period','did-group'])$(id).addEventListener('change',()=>{choices();clear();});
- for(const id of ['ols-x','ols-confirm','did-unit','did-y','did-treated','did-post','did-confirm'])$(id).addEventListener('change',clear);
+ for(const id of ['did-unit','did-period','did-group'])$(id).addEventListener('change',()=>{choices();clear();});
+ for(const id of ['ols-x','ols-confirm','did-y','did-treated','did-post','did-confirm'])$(id).addEventListener('change',clear);
  return {configure};
 }
 
@@ -82,9 +82,8 @@ export function econModelReport(root,state,mode){
   const r=multipleOLS(state.rows,{y,predictors,infer:$('ols-confirm').checked});
   const labels=['الثابت',...predictors.map(i=>state.headers[i])];
   const rows=r.coeff.map((c,i)=>[labels[i],c.value,c.se,pFmt(c.p),ciFmt(c.ci),c.vif]);
-  const display=[...r.coeff.entries()].slice(1).sort((a,b)=>((a[1].p??1)-(b[1].p??1)))[0];
-  const [i,b]=display;
-  let insight='المتغير التابع: '+state.headers[y]+'. عند ثبات بقية المتغيرات، معامل «'+labels[i]+'» '+fmt(b.value)+' وحدة من الناتج لكل وحدة إضافية منه. لا يثبت النموذج السببية أو دقته على بيانات جديدة.';
+  const b=r.coeff[1];
+  let insight='المتغير التابع: '+state.headers[y]+'. مثال على قراءة المعاملات: عند ثبات بقية المتغيرات، يرتبط ارتفاع «'+labels[1]+'» بوحدة واحدة بفارق '+fmt(b.value)+' من وحدة الناتج وفق النموذج. لا يثبت النموذج السببية أو دقته على بيانات جديدة.';
   if(r.noInference)insight+=' لم نعرض قيَم p وفواصل الثقة: '+r.noInference;
   else insight+=' فواصل الثقة وقيم p تقريبية؛ الانحرافات المعيارية مصححة لعدم تجانس التباين بطريقة HC3، ولا تصحح الاعتماد بين الصفوف.';
   if(r.coeff.some(c=>c.vif>=5))insight+=' يظهر تضخم تباين ملحوظ في بعض المعاملات؛ راجع ارتباط المتغيرات التفسيرية.';

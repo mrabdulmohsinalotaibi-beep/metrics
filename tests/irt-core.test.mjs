@@ -42,3 +42,7 @@ test('EAP uses the model scale, with symmetric posterior estimates and positive 
  approx(first.theta,-second.theta,1e-10);approx(first.sd,second.sd,1e-10);assert.ok(first.sd>0);
  assert.throws(()=>irtAbilities(matrix,{...fit,converged:false}),/محجوبة/);
 });
+test('prepared response matrix keeps original line numbers after skipped incomplete rows',()=>{
+ const m=binaryMatrix({headers:['Q1','Q2','Q3'],rows:[[0,1,0],[1,'',0],[1,0,1]],lineNumbers:[14,7,22]},[0,1,2],null);
+ assert.deepEqual(m.ordinals,[14,22]);
+});

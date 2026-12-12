@@ -1,10 +1,10 @@
-import {normalize,parseNumber} from './core.mjs';
+import {normalize} from './core.mjs';
 import {studentTwoSidedP as tp,student95Critical as tCritical} from './stat-lab-core.mjs';
+import {economicNumber as numeric,parseEconomicsMonth,economicMonthLabel} from './lab-economics-values.mjs';
 const valid=(c,m)=>{if(!c)throw Error(m);};
 const avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
 const dot=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s;};
 const variance=a=>{const m=avg(a);return a.reduce((s,x)=>s+(x-m)**2,0)/(a.length-1);};
-const numeric=v=>{const p=parseNumber(v);return p&&!p.pct&&Math.abs(p.value)<=1e12?p.value:null;};
 const upperSolve=(R,a)=>{const x=new Float64Array(a.length);for(let i=a.length-1;i>=0;i--){let s=a[i];for(let j=i+1;j<a.length;j++)s-=R[i][j]*x[j];x[i]=s/R[i][i];}return x;};
 
 // Center and scale regressors, then use re-orthogonalized QR; do not form X'X for fitting.
@@ -56,18 +56,18 @@ export function multipleOLS(rows,{y,predictors,infer=false}={}){
 
 const usableLabel=v=>v==null||v instanceof Date?'':normalize(v);
 function keyPeriod(raw){
- if(raw instanceof Date){const y=raw.getUTCFullYear();return y>=1900&&y<=9999?{type:'month',k:y*12+raw.getUTCMonth(),label:y+'-'+String(raw.getUTCMonth()+1).padStart(2,'0')}:null;}
- const s=usableLabel(raw),m=s.match(/^(\d{4})[-/](\d{1,2})(?:[-/](\d{1,2}))?$/);
- if(m){const y=+m[1],mo=+m[2],d=+(m[3]||1);return y>=1900&&y<=9999&&mo>=1&&mo<=12&&d>=1&&d<=new Date(Date.UTC(y,mo,0)).getUTCDate()?{type:'month',k:y*12+mo-1,label:y+'-'+String(mo).padStart(2,'0')}:null;}
- if(/^-?\d{1,9}$/.test(s))return {type:'numeric',k:Number(s),label:String(Number(s))};
+ const m=parseEconomicsMonth(raw);
+ if(m!==null)return {type:'month',k:m,label:economicMonthLabel(m)};
+ const s=usableLabel(raw),integer=s.replace(/^'(?=[+−-])/,'').replace(/^−/,'-');
+ if(/^[+-]?\d{1,9}$/.test(integer))return {type:'numeric',k:Number(integer),label:String(Number(integer))};
  if(/^(قبل|قبلي|pre|before)$/i.test(s))return {type:'relative',k:0,label:'قبل'};
  if(/^(بعد|بعدي|post|after)$/i.test(s))return {type:'relative',k:1,label:'بعد'};
  return null;
 }
-export function didChoices(rows,{period,group}){
+export function didChoices(rows,{period,group,unit}){
  const map=new Map(),groups=new Set(),type=new Set();
- for(const r of rows){const d=keyPeriod(r[period]),g=usableLabel(r[group]);if(g)groups.add(g);
-  if(d){type.add(d.type);map.set(d.k,d.label);}
+ for(const r of rows){const d=keyPeriod(r[period]),g=usableLabel(r[group]);
+  if(d&&g&&(unit==null||usableLabel(r[unit]))){groups.add(g);type.add(d.type);map.set(d.k,d.label);}
  }
  return {periods:type.size===1?[...map].sort((a,b)=>a[0]-b[0]):[],groups:[...groups].sort((a,b)=>a.localeCompare(b,'ar'))};
 }

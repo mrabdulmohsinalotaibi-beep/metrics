@@ -12,6 +12,18 @@ function correlation(a,b) {
   const x=mean(a), y=mean(b), sx=sq(a,x), sy=sq(b,y);
   return sx && sy ? Math.min(1,Math.max(-1,a.reduce((s,v,i)=>s+(v-x)*(b[i]-y),0)/Math.sqrt(sx*sy))) : null;
 }
+export function auditSurveyParticipants(rows,index) {
+  if(!Number.isInteger(index)||index<0)throw Error('اختر عمود معرّف مشارك موجودًا.');
+  let missing=0,repeatedRows=0;
+  const seen=new Set(), repeated=new Set();
+  for(const row of rows){
+    const id=normalize(row[index]);
+    if(!id){missing++;continue;}
+    if(seen.has(id)){repeatedRows++;repeated.add(id);}
+    else seen.add(id);
+  }
+  return {missing,repeatedRows,duplicateIds:repeated.size};
+}
 export function scoreSurvey(rows, {indices, reversed = [], min=1, max=5}) {
   const k=indices.length, rev=new Set(reversed);
   if (!Number.isSafeInteger(min)||!Number.isSafeInteger(max)||max<=min||max-min>100||Math.min(min,max)< -10000||max>10000) throw Error('اختر حدّين صحيحين لنطاق الاستجابة (مثال: ١ إلى ٥).');
@@ -71,21 +83,21 @@ export function installPsychology(root) {
         <div class="lab-fields"><label>حجم العينة<input id="psy-n" type="number" min="10" max="5000" value="150" required></label><label>البذرة العشوائية<input id="psy-seed" type="number" min="0" max="4294967295" value="1488" required></label></div>
         <button class="button dark" type="submit">ولّد الاستجابات</button>
       </form>
-      <div class="panel"><h3>أو استورد الاستبانة</h3><p class="fine">صف لكل شخص وعمود لكل بند. اكتب أسماء الأعمدة في أول صف، واستخدم ترميزًا رقميًا مثل ١ إلى ٥.</p>
+      <div class="panel"><h3>أو استورد الاستبانة</h3><p class="fine">صف لكل شخص وعمود لكل بند. استخدم ترميزًا رقميًا مثل ١ إلى ٥. إذا فيه عنوان تقرير قبل أسماء الأعمدة، راجع صف العناوين في المعاينة.</p>
         <label>ملف البيانات<input id="psy-file" type="file" accept=".xlsx,.csv,.tsv"></label><label id="psy-sheet-wrap" hidden>ورقة العمل<select id="psy-sheet"></select></label>
-        <p class="fine">المعالجة على جهازك. عند الحفظ في الأرشيف تُحفَظ النتائج الإجمالية فقط، بدون صفوف المشاركين.</p>
+        <p class="fine">المعالجة على جهازك. عند الحفظ في الأرشيف تُحفَظ النتائج الإجمالية فقط، بدون صفوف المشاركين. لا تستبعد الاستجابات المتطابقة لمجرد تشابه الإجابات؛ قد تكون لأشخاص مختلفين.</p>
       </div>
     </div>
     <p id="psy-status" class="notice no-print" role="status" aria-live="polite"></p>
     <form id="psy-config" class="panel no-print" aria-label="اختيار بنود المقياس" hidden>
       <h3>اختر البُعد وبنوده</h3><p id="psy-source"></p>
-      <div class="lab-fields"><label>اسم البُعد<input id="psy-title" maxlength="90" placeholder="مثال: التركيز"></label><label>أدنى استجابة<input id="psy-min" type="number" step="1" value="1" required></label><label>أعلى استجابة<input id="psy-max" type="number" step="1" value="5" required></label></div>
-      <p class="fine">اختر بنود بُعد واحد، وحدد ما يحتاج قلب الترميز. مثال من ١ إلى ٥: تتحول ١ إلى ٥، و٢ إلى ٤.</p>
+      <div class="lab-fields"><label>اسم البُعد<input id="psy-title" maxlength="90" placeholder="مثال: التركيز"></label><label>أدنى استجابة<input id="psy-min" type="number" step="1" value="1" required></label><label>أعلى استجابة<input id="psy-max" type="number" step="1" value="5" required></label><label>معرّف المشارك (اختياري)<select id="psy-participant"></select></label></div>
+      <p class="fine">اختر البنود وحدد ما يحتاج قلب الترميز (مثل ١ إلى ٥: تتحول ١ إلى ٥). تحديد عمود المعرّف يفحص تكرار المشاركين بدون عرض معرّفاتهم في التقرير.</p>
       <div id="psy-presets" class="lab-actions" hidden><button id="psy-focus" type="button" class="button light">مثال التركيز</button><button id="psy-persist" type="button" class="button light">مثال المثابرة</button><button id="psy-both" type="button" class="button light">استكشاف البُعدين</button></div>
       <div class="lab-table"><table><thead><tr><th scope="col">اسم العمود</th><th scope="col">بند ضمن البُعد</th><th scope="col">بند عكسي</th></tr></thead><tbody id="psy-items"></tbody></table></div>
       <div class="lab-fields">
         <label>طريقة التحليل<select id="psy-method"><option value="score">احتساب الدرجات والثبات</option><option value="efa">التحليل العاملي الاستكشافي EFA</option><option value="cfa">تحليل توكيدي أحادي العامل وأوميغا</option></select></label>
-        <label id="psy-factors-wrap" hidden>عدد العوامل المحدد مسبقًا<input id="psy-factors" type="number" min="1" max="6" value="2"></label>
+        <label id="psy-factors-wrap" hidden>عدد العوامل المحدد مسبقًا<input id="psy-factors" type="number" min="1" max="6" value="2" required disabled></label>
       </div>
       <p id="psy-method-hint" class="fine">نتائج النموذج العاملي اختيارية، ولا تغيّر ترميز البنود.</p>
       <div class="lab-actions"><button class="button dark" type="submit">حلّل البُعد</button><button id="psy-raw" class="button light" type="button" hidden>نزّل الاستجابات الافتراضية CSV</button></div>
@@ -103,9 +115,18 @@ export function installPsychology(root) {
     if(source?.type!=='sim')return;
     const idx=key==='focus'?[1,2,3]:key==='both'?[1,2,3,4,5,6]:[4,5,6], reversed=[3,6].filter(i=>idx.includes(i));
     $('title').value=key==='focus'?'التركيز':key==='both'?'بُعدا التركيز والمثابرة':'المثابرة';$('min').value='1';$('max').value='5';
-    controls.forEach((c,i)=>{c.selected.checked=idx.includes(i);c.reverse.disabled=!c.selected.checked;c.reverse.checked=reversed.includes(i);});
+    controls.forEach((c,i)=>{c.selected.checked=!c.selected.disabled&&idx.includes(i);c.reverse.disabled=!c.selected.checked;c.reverse.checked=c.selected.checked&&reversed.includes(i);});
     if(key==='both'){$('method').value='efa';$('factors').value='2';}else $('method').value='score';
     methodChanged();
+  }
+  function participantChanged(){
+    const id=$('participant').value===''?-1:Number($('participant').value);
+    controls.forEach((c,i)=>{
+      c.selected.disabled=i===id;
+      if(i===id){c.selected.checked=false;c.reverse.checked=false;}
+      c.reverse.disabled=!c.selected.checked;
+    });
+    clearResult();
   }
   function use(data,type) {
     source={...data,type};
@@ -116,13 +137,19 @@ export function installPsychology(root) {
       selected.addEventListener('change',()=>{reverse.disabled=!selected.checked;if(!selected.checked)reverse.checked=false;clearResult();});
       reverse.addEventListener('change',clearResult);a.append(selected);b.append(reverse);tr.append(label,a,b);fragment.append(tr);return {selected,reverse};
     });
+    const pick=el('option','بدون معرّف / كل صف مشارك مستقل');pick.value='';
+    const idSelector=$('participant');idSelector.replaceChildren(pick,...data.headers.map((h,i)=>{const o=el('option',h);o.value=i;return o;}));
+    const candidates=data.headers.flatMap((h,i)=>/^(?:معرف المشارك|معرف المشاركة|رمز المشارك|رقم المشارك|معرف افتراضي|participant[ _]id|respondent[ _]id|id)$/i.test(normalize(h))?[i]:[]);
+    idSelector.value=candidates.length===1?String(candidates[0]):'';
+    participantChanged();
     $('method').value='score';methodChanged();$('items').replaceChildren(fragment); $('title').value=''; $('config').hidden=false; $('raw').hidden=type!=='sim';$('presets').hidden=type!=='sim';clearResult();
     $('source').textContent=(type==='sim'?'بيانات افتراضية':'ملف مستورد')+' · '+fmt(data.rows.length)+' استجابة';
     if(type==='sim')applyPreset('focus');
     status(type==='sim'?'تم توليد الاستجابات واختيار بنود التركيز. تقدر تبدّل إلى المثابرة.':'تمت القراءة. اختر أعمدة البنود ولا تحدد عمود المعرّف.');
   }
   function methodChanged(){
-    const mode=$('method').value;$('factors-wrap').hidden=mode!=='efa';
+    const mode=$('method').value,factors=$('factors');
+    $('factors-wrap').hidden=factors.disabled=mode!=='efa';
     $('method-hint').textContent=mode==='efa'?'نموذج عوامل مشتركة بطريقة الإمكان الأعظم ودوران Varimax المتعامد. اختر عدد العوامل؛ الرسم يساعدك على مراجعته. ليس تحليل المكونات الرئيسية.':mode==='cfa'?'اختبر هل يوافق نموذج عامل واحد محدد من قبل استجابات البنود. تقدير أوميغا مشروط بملاءمة هذا النموذج.':'نتائج النموذج العاملي اختيارية، ولا تغيّر ترميز البنود.';
     clearResult();
   }
@@ -172,17 +199,21 @@ export function installPsychology(root) {
     catch(err){status(err.message);}
   });
   $('focus').addEventListener('click',()=>{applyPreset('focus');status('تم اختيار بنود التركيز الثلاثة.');});
+  $('participant').addEventListener('change',participantChanged);
   $('method').addEventListener('change',methodChanged);$('factors').addEventListener('input',clearResult);
   $('both').addEventListener('click',()=>{applyPreset('both');status('تم اختيار بنود البُعدين للاستكشاف.');});
   $('persist').addEventListener('click',()=>{applyPreset('persist');status('تم اختيار بنود المثابرة الثلاثة.');});
   for(const id of ['title','min','max'])$(id).addEventListener('input',clearResult);
   $('config').addEventListener('submit',e=>{
-    e.preventDefault();
+    e.preventDefault();if(cancelImport.pending()){status('اعتمد معاينة الملف الجديد أو تجاهلها قبل التحليل.');return;}
     if(!source)return;
     clearResult();
     try {
       const indices=controls.flatMap((c,i)=>c.selected.checked?[i]:[]),reversed=controls.flatMap((c,i)=>c.reverse.checked?[i]:[]);
       const min=Number($('min').value),max=Number($('max').value);
+      const participant=$('participant').value;
+      const identities=participant===''?null:auditSurveyParticipants(source.rows,Number(participant));
+      if(identities?.duplicateIds)throw Error('أوقفنا التحليل لوجود '+fmt(identities.duplicateIds)+' معرّف مشارك مكرر ('+fmt(identities.repeatedRows)+' صف إضافي). راجع التكرار في المصدر، حتى لا تُحتسب إجابة الشخص مرتين.');
       const {totals,averages,complete,...summary}=scoreSurvey(source.rows,{indices,reversed,min,max});
       summary.items=summary.items.map(x=>({...x,name:source.headers[x.index]}));
       const type=source.type, title=normalize($('title').value)||'البُعد المختار';
@@ -191,7 +222,9 @@ export function installPsychology(root) {
       const alpha=summary.alpha===null?' لم تُحسب ألفا: تحتاج إلى ثلاث استجابات مكتملة فأكثر وتباين غير صفري في المجموع.':summary.alpha<0?' ألفا سالبة؛ راجع اتجاه البنود وترميزها وتجانس البُعد.':' ألفا كرونباخ = '+fmt(summary.alpha)+'. تقدّر الاتساق الداخلي لهذه العينة، ولا تثبت الصدق أو أحادية البُعد.';
       const neg=summary.items.filter(x=>x.r!=null&&x.r<0).length;
       const sentence=score+alpha+(neg?' يوجد '+fmt(neg)+' بند ارتباطه سالب مع مجموع بقية البنود؛ راجع ترميزه ومضمونه.':'')+
-        ' استُبعد الصف إذا فقد إجابة في أي بند مختار أو احتوى على قيمة غير صالحة. وقد يظهر الصف نفسه في عدّاد الناقصة وعدّاد غير الصالحة.'+(type==='sim'?' هذه محاكاة وليست نتائج لأفراد حقيقيين.':'');
+        ' استُبعد الصف إذا فقد إجابة في أي بند مختار أو احتوى على قيمة غير صالحة. وقد يظهر الصف نفسه في عدّاد الناقصة وعدّاد غير الصالحة.'+
+        (identities===null?' لم يُحدد معرّف مشارك؛ يفترض التحليل أن كل صف لشخص مستقل.':identities.missing?' تعذّر فحص التكرار في '+fmt(identities.missing)+' صف بلا معرّف؛ لم يُستبعد الصف لهذا السبب وحده.':' لم تظهر معرّفات مشاركين مكررة.')+
+        (type==='sim'?' هذه محاكاة وليست نتائج لأفراد حقيقيين.':'');
       const mode=$('method').value;
       let factor=null,factorIssue=null;
       if(mode!=='score')try{

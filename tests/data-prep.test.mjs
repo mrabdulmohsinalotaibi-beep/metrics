@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cleanTable,suggestTableHeader,pickDataSheet,reshapeGradeTable} from '../src/data-prep-core.mjs';
+import {cleanTable,suggestTableHeader,pickDataSheet,reshapeGradeTable,preparationRisk} from '../src/data-prep-core.mjs';
 import {parseDelimited,prepare,guessMap} from '../src/core.mjs';
 const messy=parseDelimited('كشف الدرجات لفصل دراسي\n\nمعرف الطالب ; الصف ; الرياضيات ; العلوم ; \n 0007 ; أول متوسط ; ٨٠ ;  ; \n0008;أول متوسط;0;90;\n\nمعرف الطالب;الصف;الرياضيات;العلوم;\n0008;أول متوسط;0;90;\nالمجموع;;80;90;');
 test('Arabic title, extra columns, whitespace and actual source numbers',()=>{
@@ -28,3 +28,18 @@ test('manual bounds and double header, duplicate headings stay distinct',()=>{
 test('does not pick numeric values as recognized titles',()=>assert.equal(suggestTableHeader([[1,2],[3,4]]).strong,false));
 test('grade sheet prioritizes recognizable grades instead of reading cover',()=>assert.equal(pickDataSheet([{data:[['مدخل','ملاحظة'],['هذه الورقة غلاف','شيء ما']]},{data:messy},{data:[['رمز الطالب','الصف','الدرجة','الدرجة العظمى'],['S1','3',44,50]]}],{grade:true}),2));
 test('stable numeric sort keeps blanks last and source row numbers',()=>{const r=cleanTable([['معرف الطالب','الدرجة'],['أ','٩'],['ب','20'],['ج',''],['د','٠']],{sort:1,desc:true});assert.deepEqual(r.rows.map(x=>x[0]),['ب','أ','د','ج']);assert.deepEqual(r.lineNumbers,[3,2,5,4]);});
+
+test('cover does not outrank a proper structured dataset',()=>{const rows=Array.from({length:50},(_,i)=>['2024-01',i]);assert.equal(pickDataSheet([{data:[['الشهر','المبيعات'],['مثال',10]]},{data:[['الشهر','المبيعات'],...rows]}]),1);});
+test('summary and repeated headers require review without deleting identical observations',()=>{const raw=[['المجموعة','القيمة'],['أ',5],['أ',5],['المجموعة','القيمة'],['المجموع',10]];const hint=suggestTableHeader(raw),r=cleanTable(raw);assert.match(preparationRisk(r,hint),/إجماليات/);const c=cleanTable(raw,{totals:true,repeated:true});assert.equal(preparationRisk(c,hint),'');assert.equal(c.rows.length,2);assert.equal(c.diagnostics.duplicates,1);});
+test('second header block is flagged with its source row',()=>{const r=cleanTable([['الشهر','المبيعات'],['2024-01',4],['2024-02',7],['المجموعة','القيمة'],['أ',3]],{index:0});assert.deepEqual(r.diagnostics.discontinuities,[4]);assert.match(preparationRisk(r,{strong:true}),/عناوين أخرى/);});
+
+test('failed local file reads time out instead of spinning indefinitely',async()=>{
+ const {readTablesWithDeadline}=await import('../src/read-tables.mjs');
+ await assert.rejects(readTablesWithDeadline({name:'file.csv',size:10,arrayBuffer:()=>new Promise(()=>{})},10),/تأخرت قراءة الملف/);
+});
+test('CSV with Excel UTF-16 little endian BOM is readable',async()=>{
+ const {readTablesWithDeadline}=await import('../src/read-tables.mjs');
+ const bytes=Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from('رقم الطالب\tالدرجة\n001\t0','utf16le')]);
+ const [s]=await readTablesWithDeadline(new File([bytes],'excel.tsv'));
+ assert.deepEqual(s.data,[['رقم الطالب','الدرجة'],['001','0']]);
+});

@@ -26,3 +26,9 @@ export async function readTables(file){
   }else throw Error('صيغة الملف غير مدعومة. اختر XLSX أو CSV أو TSV.');
  return sheets;
 }
+
+export async function readTablesWithDeadline(file,ms=15000){
+ let timer;
+ try{return await Promise.race([readTables(file),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('تأخرت قراءة الملف. جرّب حفظه في التنزيلات أو استخدم CSV.')),ms);})]);}
+ finally{clearTimeout(timer);}
+}

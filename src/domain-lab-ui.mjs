@@ -1,6 +1,6 @@
-import {pickDataSheet,suggestTableHeader} from './data-prep-core.mjs';
+import {pickDataSheet,suggestTableHeader,preparationRisk} from './data-prep-core.mjs';
 import {createPreparation} from './data-prep-ui.mjs';
-import {readTables} from './read-tables.mjs';
+import {readTablesWithDeadline} from './read-tables.mjs';
 import {normalize,csvCell} from './core.mjs';
 import {listArchives,loadArchive,saveArchive,removeArchive} from './archive.mjs';
 const arabic=new Intl.NumberFormat('ar-SA',{maximumFractionDigits:3,numberingSystem:'arab'});
@@ -15,25 +15,28 @@ export function downloadRows(filename,rows){
  const a=el('a');a.href=u;a.download=window.__athatNativeReady?'athat-metrics-summary.csv':filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
 }
 export function wireImport({file,sheet,sheetWrap,status,use,announce='تم استيراد البيانات. راجع الأعمدة قبل التحليل.'}){
- let seq=0,tables=[];
+ let seq=0,tables=[],waiting=false;
  const preview=el('div');preview.className='import-prep';
  sheetWrap.after(preview);
  function open(i,data=tables){
   const source=data[i];if(!source)throw Error('اختر ورقة صالحة.');
   const root=el('div'),hint=suggestTableHeader(source.data);
-  const deliver=(p,message)=>{use({headers:p.headers,rows:p.rows,label:'بيانات مستوردة'});status(message||announce);};
+  const deliver=(p,message)=>{use({headers:p.headers,rows:p.rows,lineNumbers:p.lineNumbers,label:'بيانات مستوردة'});waiting=false;dismiss.remove();status(message||announce);};
+  const dismiss=el('button','تجاهل المعاينة');dismiss.className='button light';dismiss.type='button';dismiss.onclick=()=>{reset();status('تجاهلت المعاينة ولم يتغيّر الكشف المعتمد.');};
   const r=createPreparation({host:root,raw:source.data,review:!hint.strong||hint.index>0,onApply:deliver});
   preview.replaceChildren(root);
-  if(r.prepared&&hint.strong)deliver(r.prepared,announce);
-  else status('راجع صف العناوين في المعاينة ثم اعتمد البيانات. لم يُستبدل الكشف المعتمد بعد.');
+  const reason=preparationRisk(r.prepared,hint);
+  if(!reason)deliver(r.prepared,announce);
+  else{waiting=true;r.panel.open=true;r.panel.append(dismiss);status(reason+' لم يُستبدل الكشف المعتمد بعد.');}
  }
- file.addEventListener('change',async()=>{const f=file.files[0];if(!f)return;const s=++seq;let timer;status('جارٍ قراءة الملف…');try{
-  const data=await Promise.race([readTables(f),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('تأخرت القراءة؛ جرّب حفظ الملف في التنزيلات أو بصيغة CSV.')),15000);})]);
+ file.addEventListener('change',async()=>{const f=file.files[0];if(!f)return;const s=++seq;waiting=true;status('جارٍ قراءة الملف…');try{
+  const data=await readTablesWithDeadline(f);
   if(s!==seq)return;const i=pickDataSheet(data);open(i,data);tables=data;
   sheet.replaceChildren(...tables.map((t,j)=>{const o=el('option',t.sheet);o.value=j;return o;}));sheet.value=i;sheetWrap.hidden=tables.length<2;
- }catch(e){if(s===seq)status('لم يُستبدل الكشف الحالي. '+e.message);}finally{clearTimeout(timer);if(s===seq)file.value='';}});
- sheet.addEventListener('change',()=>{try{open(Number(sheet.value));}catch(e){status('لم يُستبدل الكشف الحالي. '+e.message);}});
- return ()=>{++seq;file.value='';sheetWrap.hidden=true;preview.replaceChildren();};
+ }catch(e){if(s===seq){waiting=false;status('لم يُستبدل الكشف الحالي. '+e.message);}}finally{if(s===seq)file.value='';}});
+ sheet.addEventListener('change',()=>{waiting=true;try{open(Number(sheet.value));}catch(e){waiting=false;status('لم يُستبدل الكشف الحالي. '+e.message);}});
+ function reset(){++seq;waiting=false;file.value='';sheetWrap.hidden=true;preview.replaceChildren();}
+ reset.pending=()=>waiting;return reset;
 }
 const svg=(tag,attrs={})=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
 function plot(points,title,mode){

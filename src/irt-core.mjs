@@ -12,7 +12,7 @@ export function binaryMatrix(data,columns,groupColumn){
   const values=columns.map(j=>normalize(r[j]));
   if(values.some(x=>x!==''&&x!=='0'&&x!=='1')){invalid++;continue;}
   if(values.some(x=>x==='')){missing++;continue;}
-  rows.push(Uint8Array.from(values,Number));groups.push(groupColumn==null?'':normalize(r[groupColumn]));ordinals.push(index+1);
+  rows.push(Uint8Array.from(values,Number));groups.push(groupColumn==null?'':normalize(r[groupColumn]));ordinals.push(data.lineNumbers?.[index]??index+1);
  }
  return {rows,groups,ordinals,n:rows.length,missing,invalid,total:data.rows.length,labels:columns.map(j=>data.headers[j])};
 }

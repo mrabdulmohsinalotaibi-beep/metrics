@@ -10,7 +10,7 @@ import {installWorkspaceNavigation,showWorkspace} from './workspace-nav.mjs';
 import {installSync} from './sync.mjs';
 import {installItems} from './items.mjs';
 import {descriptive,cohortRows,followRows} from './item-core.mjs';
-import {readTables} from './read-tables.mjs';
+import {readTablesWithDeadline} from './read-tables.mjs';
 import {saveArchive,listArchives,loadArchive,removeArchive} from './archive.mjs';
 import {normalize,headerGuess,guessMap,parseNumber,prepare,pair,mean,groups,distribution,csvCell} from './core.mjs';
 
@@ -43,7 +43,7 @@ async function fileChanged(i,file){
  if(analysis?.type==='demo'){analysis=null;resetFilters();render();}
  $('map'+i).replaceChildren(node('p','جارٍ قراءة الملف على جهازك…'));
  try{
-  const sheets=await readTables(file);
+  const sheets=await readTablesWithDeadline(file);
   if(run!==seq[i])return;
   if(!sheets.length)throw Error('الملف ما يحتوي على أوراق.');
   const picked=pickDataSheet(sheets,{grade:true});

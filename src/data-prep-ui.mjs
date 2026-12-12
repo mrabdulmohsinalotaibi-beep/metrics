@@ -5,7 +5,9 @@ const fmt=n=>ar.format(n);
 const e=(tag,t)=>{const x=document.createElement(tag);if(t!=null)x.textContent=t;return x;};
 const button=(t,f)=>{const x=e('button',t);x.type='button';x.className='button light';x.addEventListener('click',f);return x;};
 function csv(rows){
- const data=rows.map(r=>r.map(v=>csvCell(v instanceof Date?v.toISOString():v)).join(',')).join('\r\n');
+ // Pure signed numbers are data, not spreadsheet formulas. Preserve their usable CSV representation.
+ const literal=v=>{if(v instanceof Date)return csvCell(v.toISOString());if(typeof v==='string'&&/^[+−-]/.test(v)){const n=parseNumber(v);if(n)return n.pct?'"'+n.value+'%"':csvCell(n.value);}return csvCell(v);};
+ const data=rows.map(r=>r.map(literal).join(',')).join('\r\n');
  const url=URL.createObjectURL(new Blob(['\ufeff',data],{type:'text/csv;charset=utf-8'})),a=e('a');a.href=url;a.download=(window.__athatNativeReady||/\bwv\b/i.test(navigator.userAgent))?'athat-metrics-summary.csv':'athat-clean-data.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);
 }
 function control(label,options={}){
@@ -42,6 +44,7 @@ export function createPreparation({host,raw,initial=null,grade=false,onApply,rev
  function summarize(prep){
   const x=prep.diagnostics;
   profile.textContent=fmt(prep.rows.length)+' صف · '+fmt(prep.headers.length)+' عمود · '+fmt(x.missing)+' خلية ناقصة. '+(x.blanks?'صفوف فارغة أزيلت: '+fmt(x.blanks)+'. ':'')+(x.pre?'صفوف قبل العناوين: '+fmt(x.pre)+'. ':'')+(x.tail?'صفوف بعد النطاق: '+fmt(x.tail)+'. ':'')+(x.totals?'إجماليات مرصودة: '+fmt(x.totals)+'، المستبعدة '+fmt(x.removedTotals)+'. ':'')+(x.repeated?'عناوين مكررة: '+fmt(x.repeated)+'، المستبعدة '+fmt(x.removedRepeated)+'. ':'')+(x.duplicates?'صفوف مطابقة: '+fmt(x.duplicates)+'، المستبعدة '+fmt(x.removedDuplicates)+'. ':'')+(x.inferred||x.columnsChanged?'عناوين فارغة أو مكررة سُمّيت للتمييز. ':'');
+  if(x.discontinuities.length)profile.textContent+=' عناوين أخرى محتملة عند الصفوف '+x.discontinuities.map(fmt).join('، ')+'. حدّد نهاية النطاق إذا كانت جداول مستقلة.';
   reviewArea.replaceChildren(visualTable(['الصف في المصدر',...prep.headers.slice(0,18)],prep.rows.slice(0,8).map((r,i)=>[prep.lineNumbers[i],...r.slice(0,18)])));
   quality.replaceChildren(title,visualTable(['العمود','موجود','ناقص','نوع القيم المرصود'],prep.columnMeta.map(x=>[x.name,fmt(x.present),fmt(x.missing),Object.entries(x.kinds).map(([label,count])=>label+': '+fmt(count)).join('، ')||'—'])));
   if(prep.headers.length>18)reviewArea.prepend(e('p','المعاينة تعرض أول ١٨ عمودًا فقط.'));

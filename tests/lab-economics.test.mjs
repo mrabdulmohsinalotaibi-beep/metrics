@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseMonth,monthLabel,summarizeMonths,simulateEconomics,forecastMonthly,fitARIMA110,forecastARIMA110} from '../src/lab-economics.mjs';
+import {economicNumber,suggestEconomicFields,serializeEconomicDates} from '../src/lab-economics-values.mjs';
+import {csvCell,parseDelimited} from '../src/core.mjs';
 
 const start=2021*12;
 const make=(n,f)=>Array.from({length:n},(_,i)=>[monthLabel(start+i),f(i)]);
@@ -11,6 +13,24 @@ test('accepts Excel Dates and Arabic ISO strings, rejects invalid dates and arbi
  assert.equal(parseMonth(new Date(Date.UTC(2024,1,1))),2024*12+1);
  assert.equal(parseMonth('2023-02-29'),null);
  assert.equal(parseMonth(44927),null);
+});
+test('Excel date CSV roundtrip preserves month and signed values with spreadsheet protection',()=>{
+ const rows=[[new Date('2024-01-01T00:00:00.000Z'),' ١٠٠ '],['٢٠٢٤-٠٢-٠١T00:00:00Z','-٢٥']];
+ const csv=serializeEconomicDates(rows).map(r=>r.map(csvCell).join(',')).join('\r\n');
+ assert.match(csv,/2024-01-01T00:00:00.000Z/);assert.match(csv,/'-٢٥/);
+ const re=summarizeMonths(parseDelimited(csv));assert.deepEqual(re.points.map(r=>r.y),[100,-25]);
+ assert.equal(parseMonth('2024-01-31T23:15:00-05:00'),2024*12);
+ assert.equal(parseMonth('2024-02-30T00:00:00Z'),null);
+ assert.equal(parseMonth('2024-02-01T27:00:00Z'),null);
+ assert.equal(economicNumber("'-1+SUM(A1)"),null);
+ assert.equal(economicNumber("'-١٬٢٥٠٫٥"),-1250.5);
+});
+test('suggests actual date and measure instead of numeric identifier or vaguely named growth column',()=>{
+ const s=suggestEconomicFields(['معرف المتجر','نمو الشهر','التاريخ','المبيعات'],[
+  [1001,.1,new Date('2024-01-01Z'),110],[1002,.05,'2024-02-01T00:00:00.000Z','120'],
+  ['ملخص','٢٠٢٤-٠١','الفترة السابقة','—']
+ ]);
+ assert.deepEqual(s,{month:2,value:3});
 });
 test('calculates MoM and YoY from exact comparator months, not prior rows',()=>{
  const a=summarizeMonths(make(14,i=>100+i*10).filter((_,i)=>i!==11).reverse());
