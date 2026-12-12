@@ -1,3 +1,8 @@
+import {installAssessmentLanding} from './lab-assessment.mjs';
+import {installPsychology} from './lab-psychology.mjs';
+import {installEconomics} from './lab-economics.mjs';
+import {isDomainArchive,refreshDomainArchives,setDomainArchiveNotifier} from './domain-lab-ui.mjs';
+import {installStatLab} from './stat-lab.mjs';
 import {installWorkspaceNavigation,showWorkspace} from './workspace-nav.mjs';
 import {installSync} from './sync.mjs';
 import {installItems} from './items.mjs';
@@ -14,7 +19,7 @@ const phase=['idle','idle'], remembered=new Map();
 let analysis=null, visible=null;
 let archiveEntry=null, archiveInputs=null, queuedSnapshot=null, archiveTimer, archiveSeq=0, archiveBusy=false;
 let archiveWrites=Promise.resolve();
-const archiveSync=installSync({changed:()=>paintArchive(),isActive:id=>archiveEntry?.id===id||items.active(id)});
+const archiveSync=installSync({changed:()=>{void paintArchive();refreshDomainArchives();},isActive:id=>archiveEntry?.id===id||items.active(id)});
 const items=installItems({save:saveArchive,onChanged:()=>{archiveSync.changed();void paintArchive();}});
 const archiveDate = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Asia/Riyadh'});
 
@@ -346,7 +351,7 @@ function flushArchive(){
 async function paintArchive(){
  const turn=++archiveSeq, list=$('archive-list'), msg=$('archive-message');
  try{
-  const records=await listArchives();
+  const records=(await listArchives()).filter(e=>!isDomainArchive(e));
   if(turn!==archiveSeq)return;
   fillPeriods(records);paintRecent(records);
   if(!records.length){list.replaceChildren(node('p','ما فيه تحليلات محفوظة. بعد تحليل ملف حقيقي، يظهر هنا تلقائيًا.','archive-empty'));return;}
@@ -451,3 +456,9 @@ render();
 void paintArchive();
 const syncStatus=$('sync-status'),homeStatus=$('home-sync-status');
 new MutationObserver(()=>{homeStatus.textContent=syncStatus.textContent;}).observe(syncStatus,{childList:true,characterData:true,subtree:true});
+
+setDomainArchiveNotifier(()=>archiveSync.changed());
+installStatLab();
+installAssessmentLanding($('assessment'));
+installPsychology($('psychology'));
+installEconomics($('economics'));

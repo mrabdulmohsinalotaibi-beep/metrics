@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {simulate,analyze} from '../src/stat-lab-core.mjs';
+const numbers={x:1,y:2,number:v=>typeof v==='number'?v:null,category:v=>String(v??'')};
+const refs={paired:2.137127481929598e-21,welch:5.5287846376178664e-5,anova:1.421266493641346e-6,correlation:4.930204793312132e-17,chi:3.43042317733377e-8};
+const generate=design=>simulate({n:200,seed:1488,design,mean:70,sd:10,signal:design==='chi'?.3:design==='correlation'?.52:5});
+for(const [kind,ref] of Object.entries(refs))test(kind+' matches SciPy',()=>{const {rows}=generate(kind);const r=analyze(kind,rows,numbers);assert.equal(r.used,200);assert(Math.abs(r.p/ref-1)<1e-8);});
+test('deterministic, missing values never zero',()=>{assert.deepEqual(generate('describe'),generate('describe'));const r=analyze('describe',[[1,0],[2,null],[3,100]],numbers);assert.equal(r.s.mean,50);assert.equal(r.excluded,1);});
+test('sparse chi-square is descriptive only',()=>{const r=analyze('chi',[[1,'أ','س'],[2,'ب','ص'],[3,'ب','ص']],numbers);assert.equal(r.p,null);});
+test('constant effects and invalid sample controls are reported',()=>{assert.throws(()=>analyze('paired',[[1,3,4],[2,5,6],[3,2,3]],numbers),/ثابتة/);assert.throws(()=>simulate({n:9,seed:2,design:'describe',mean:5,sd:2,signal:1}),/حجم العينة/);});

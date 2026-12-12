@@ -142,3 +142,46 @@
 }
 @media screen and (max-width:360px){.workspace-link{font-size:.65rem}.workspace-card{grid-template-columns:30px minmax(0,1fr) auto}.workspace-icon{width:30px;height:30px}.home-brand{width:48px;height:48px}}
 @media screen and (max-width:690px){.workspace-cta{display:none}.workspace-link{font-size:1.15rem;min-width:22px;justify-content:center}}
+
+/* Statistical lab shares the workspace layout and keeps tables scrollable on phones. */
+.lab-inputs{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}
+.lab-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+#stat-lab .panel{margin-bottom:14px;min-width:0}
+#stat-lab label,#stat-lab label span{display:block}
+#stat-lab input,#stat-lab select{display:block;width:100%;min-width:0;box-sizing:border-box;margin-top:5px}
+#stat-lab .fine{line-height:1.65}
+#stat-lab [hidden]{display:none!important}
+.lab-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.lab-table{overflow-x:auto;margin:10px 0}
+.lab-table table{width:100%;border-collapse:collapse;text-align:start}
+.lab-table th,.lab-table td{padding:7px 9px;border-bottom:1px solid #ded6dc;text-align:start}
+.lab-table th{background:#f4e9ee}
+#lab-interpretation{background:#f4e9ee;padding:14px;border-radius:10px;line-height:1.8;overflow-wrap:anywhere}
+#lab-chart{max-width:670px;margin:16px auto}
+#lab-chart svg{display:block;width:100%;height:auto;direction:ltr}
+#lab-chart figcaption{font-weight:600;text-align:center}
+.lab-print-brand{display:none}
+@media(max-width:680px){.lab-inputs,.lab-fields{grid-template-columns:minmax(0,1fr)}}
+@media print{
+ html[data-route="stat-lab"] .report-mast,html[data-route="stat-lab"] main>[data-screen]:not(#stat-lab){display:none!important}
+ html[data-route="stat-lab"] #stat-lab,html[data-route="stat-lab"] #lab-result,html[data-route="stat-lab"] .lab-print-brand{display:block!important}
+ html[data-route="stat-lab"] #lab-result[hidden]{display:none!important}
+ html[data-route="stat-lab"] #lab-chart{max-width:150mm;break-inside:avoid}
+}
+.lab-legend{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.lab-legend span{display:inline-flex;gap:4px;align-items:center}.lab-legend span svg{width:12px!important;height:12px!important}
+@media(min-width:761px){.workspace-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#stat-lab .fine{white-space:normal;display:block;background:none;padding:0;overflow-wrap:anywhere}#stat-lab input,#stat-lab select{min-height:40px;padding:6px 9px;border:1px solid #cfc5d1;border-radius:8px;background:#fdfbfc;color:inherit;font:inherit}#stat-lab input[type=file]{padding:6px;font-size:.83rem}#stat-lab #lab-result-source{overflow-wrap:anywhere}
+
+#assessment input,.domain-work input,.domain-work select{min-height:40px;max-width:100%;padding:6px 9px;border:1px solid #cfc5d1;border-radius:8px;background:#fdfbfc;color:inherit;font:inherit}
+#assessment label,.domain-work label{display:grid;gap:5px}
+.domain-work .fine{white-space:normal;display:block;background:none;padding:0;overflow-wrap:anywhere}
+.domain-work .panel,#assessment .panel{min-width:0;margin-bottom:14px}
+.domain-chart{max-width:690px;margin:18px auto;text-align:center}
+.domain-chart svg{display:block;width:100%;height:auto}
+[data-lab-archive-list]{display:grid;gap:7px}
+@media print{
+ html:is([data-route="economics"],[data-route="psychology"]) .report-mast,html:is([data-route="economics"],[data-route="psychology"]) .report-tail{display:none!important}
+ html:is([data-route="economics"],[data-route="psychology"]) main>[data-screen]:not([data-active="true"]){display:none!important}
+ .domain-chart{max-width:150mm;break-inside:avoid}
+}
+#psy-items input[type=checkbox],.domain-work input[type=checkbox]{width:auto;min-height:0;padding:0;margin:0 5px}#psy-items label{display:flex;align-items:center;gap:6px}

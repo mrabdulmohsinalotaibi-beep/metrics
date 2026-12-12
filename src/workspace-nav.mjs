@@ -1,4 +1,4 @@
-const paths={home:'home',import:'import',analysis:'analysis',report:'report','item-studio':'item-studio',archive:'archive',grades:'import'};
+const paths={assessment:'assessment',psychology:'psychology',economics:'economics','stat-lab':'stat-lab',home:'home',import:'import',analysis:'analysis',report:'report','item-studio':'item-studio',archive:'archive',grades:'import'};
 const grade=new Set(['import','analysis','report']);
 export const workspaceRoute=()=>paths[location.hash.slice(1)]||'home';
 export function showWorkspace(target){
@@ -22,7 +22,7 @@ export function installWorkspaceNavigation(){
    const key=a.dataset.destination,active=a.closest('.workflow-steps')?key===path:key===section;
    if(active)a.setAttribute('aria-current',a.closest('.workflow-steps')?'step':'page');else a.removeAttribute('aria-current');
   }
-  const names={home:'الرئيسية',import:'استيراد الدرجات',analysis:'نتائج الدرجات',report:'تقرير الدرجات','item-studio':'جودة الاختبار',archive:'الأرشيف'};
+  const names={assessment:'الاختبارات والقياس',psychology:'علم النفس والاستبانات',economics:'الاقتصاد والمؤشرات','stat-lab':'المختبر الإحصائي',home:'الرئيسية',import:'استيراد الدرجات',analysis:'نتائج الدرجات',report:'تقرير الدرجات','item-studio':'جودة الاختبار',archive:'الأرشيف'};
   document.title='مرصد الذات | '+names[path];
   window.scrollTo(0,0);
  };

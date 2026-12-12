@@ -45,11 +45,62 @@
     <div class="home-brand" aria-hidden="true"><img src="/brand.webp" width="134" height="134" alt=""></div>
    </div>
    <div class="workspace-grid">
-    <a class="workspace-card" href="#import"><span class="workspace-icon rose" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4v16h16M8 15v2m4-6v6m4-10v10"/></svg></span><span class="workspace-copy"><strong>تحليل الدرجات</strong><small>عندي كشف درجات أو قياسان قبلي وبعدي.</small></span><span class="workspace-link"><span class="workspace-cta">ابدأ تحليلًا</span> <span aria-hidden="true">←</span></span></a>
-    <a class="workspace-card" href="#item-studio"><span class="workspace-icon violet" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4h10l3 3v13H4V4h3m1 7 2 2 5-5m-7 9h8"/></svg></span><span class="workspace-copy"><strong>جودة الاختبار</strong><small>عندي إجابات الطلاب ومفتاح التصحيح.</small></span><span class="workspace-link"><span class="workspace-cta">حلّل الأسئلة</span> <span aria-hidden="true">←</span></span></a>
-    <a class="workspace-card" href="#archive"><span class="workspace-icon slate" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 4h18v5H3zm2 5v11h14V9m-9 4h4"/></svg></span><span class="workspace-copy"><strong>أرشيف التحليلات</strong><small>أبغى أرجع لتحليل سابق أو أقارن بين فترتين.</small></span><span class="workspace-link"><span class="workspace-cta">افتح الأرشيف</span> <span aria-hidden="true">←</span></span></a>
+    <a class="workspace-card" href="#stat-lab"><span class="workspace-icon violet" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4v16h16M8 14l4-5 4 3 4-6"/></svg></span><span class="workspace-copy"><strong>المختبر الإحصائي</strong><small>ولّد بيانات أو ارفع ملفًا، وحلّل وارسم وفسّر.</small></span><span class="workspace-link"><span class="workspace-cta">افتح القسم</span> <span aria-hidden="true">←</span></span></a>
+    <a class="workspace-card" href="#assessment"><span class="workspace-icon rose" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4v16h16M8 14l4-5 4 3 4-6"/></svg></span><span class="workspace-copy"><strong>الاختبارات والقياس</strong><small>تحليل الدرجات والمهارات وجودة الأسئلة.</small></span><span class="workspace-link"><span class="workspace-cta">افتح القسم</span> <span aria-hidden="true">←</span></span></a>
+    <a class="workspace-card" href="#psychology"><span class="workspace-icon slate" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4v16h16M8 14l4-5 4 3 4-6"/></svg></span><span class="workspace-copy"><strong>علم النفس والاستبانات</strong><small>صحّح بنود الاستبانة وافحص درجاتها وثباتها.</small></span><span class="workspace-link"><span class="workspace-cta">افتح القسم</span> <span aria-hidden="true">←</span></span></a>
+    <a class="workspace-card" href="#economics"><span class="workspace-icon rose" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4v16h16M8 14l4-5 4 3 4-6"/></svg></span><span class="workspace-copy"><strong>الاقتصاد والمؤشرات</strong><small>تابع الاتجاه والنمو، واختبر التنبؤ.</small></span><span class="workspace-link"><span class="workspace-cta">افتح القسم</span> <span aria-hidden="true">←</span></span></a>
    </div>
    <aside class="home-recent" aria-labelledby="recent-title"><div><h2 id="recent-title">آخر التحليلات</h2><p id="home-sync-status">الأرشيف يتزامن مع حسابك</p></div><div id="recent-list"></div></aside>
+  </section>
+  <section id="assessment" data-screen="assessment" class="work no-print" aria-labelledby="assessment-title">
+   <header class="section-head"><div><a href="#home">الرئيسية</a><h2 id="assessment-title">الاختبارات والقياس</h2><p>حلّل التحصيل والمهارات، أو افحص جودة أسئلة الاختبار.</p></div></header>
+   <div class="lab-inputs">
+    <div class="panel"><h3>تحليل الدرجات</h3><p>كشف درجات أو قياسان للطلاب أنفسهم. استخرج ملخص الصفوف والفصول والمهارات.</p><a class="button dark" href="#import">افتح تحليل الدرجات</a></div>
+    <div class="panel"><h3>تحليل جودة الاختبار</h3><p>ملف إجابات ومفتاح تصحيح لتحليل الصعوبة والتمييز والمشتتات والثبات.</p><a class="button dark" href="#item-studio">افتح جودة الاختبار</a></div>
+   </div>
+   <form class="panel"><h3>ولّد اختبارًا افتراضيًا للتجربة</h3><div class="lab-fields">
+    <label>عدد الطلاب<input name="count" type="number" min="10" max="5000" step="1" value="200" required></label>
+    <label>عدد الأسئلة<input name="questions" type="number" min="5" max="60" step="1" value="20" required></label>
+    <label>البذرة العشوائية<input name="seed" type="number" min="0" max="4294967295" step="1" value="1488" required></label>
+   </div><button class="button dark" type="submit">ولّد درجات وإجابات</button><p role="status" aria-live="polite"></p><div class="assessment-downloads lab-actions"></div></form>
+   <p><a class="button light" href="#archive">أرشيف تحليلات القياس والاختبارات</a></p>
+  </section>
+  <section id="psychology" data-screen="psychology" class="work domain-work" dir="rtl"></section>
+  <section id="economics" data-screen="economics" class="work domain-work" dir="rtl"></section>
+  <section id="stat-lab" data-screen="stat-lab" class="work" aria-labelledby="lab-title">
+   <header class="section-head no-print"><div><a href="#home">الرئيسية</a><h2 id="lab-title">المختبر الإحصائي</h2><p>ولّد عينة افتراضية أو ارفع ملفًا، ثم اختر التحليل والرسم والتفسير. المعالجة على جهازك.</p></div></header>
+   <div class="lab-inputs no-print">
+    <form id="lab-form" class="panel" aria-label="توليد البيانات">
+     <h3>١. توليد بيانات افتراضية</h3><p class="fine">إعادة استخدام البذرة والإعدادات تعطيك العينة نفسها. القيم مستمرة وقد تخرج عن نطاق الدرجات المدرسية.</p>
+     <div class="lab-fields">
+      <label>تصميم البيانات<select id="lab-design"><option value="describe">متغير رقمي واحد</option><option value="paired">قياسان لنفس العينة</option><option value="welch">مجموعتان مستقلتان</option><option value="anova">ثلاث مجموعات مستقلة</option><option value="correlation">متغيران رقميان مرتبطان</option><option value="chi">متغيران فئويان</option></select></label>
+      <label>حجم العينة<input id="lab-n" type="number" min="10" max="5000" step="1" value="200" required></label>
+      <label>البذرة العشوائية<input id="lab-seed" type="number" min="0" max="4294967295" step="1" value="1488" required></label>
+      <label id="lab-mean-wrap">المتوسط الأساسي<input id="lab-mean" type="number" min="-100000" max="100000" step="any" value="70" required></label>
+      <label id="lab-sd-wrap">الانحراف المعياري<input id="lab-sd" type="number" min=".001" max="10000" step="any" value="10" required></label>
+      <label id="lab-signal-wrap" hidden><span id="lab-signal-label"></span><input id="lab-signal" type="number" step="any" value="5"></label>
+     </div><button class="button dark" type="submit">ولّد البيانات</button>
+    </form>
+    <div class="panel"><h3>أو استورد بياناتك</h3><p class="fine">يدعم XLSX وCSV وTSV. ضع أسماء الأعمدة في أول صف غير فارغ.</p>
+    <label>ملف البيانات<input id="lab-upload" type="file" accept=".xlsx,.csv,.tsv"></label>
+    <label id="lab-sheet-wrap" hidden>ورقة العمل<select id="lab-sheet"></select></label>
+    <p class="fine">لا تُرسل البيانات لخادم التحليل. يمكنك حفظ ملخص التقرير دون الصفوف الخام.</p></div>
+   </div>
+   <p id="lab-status" class="notice no-print" role="status" aria-live="polite"></p>
+   <section class="panel no-print" id="lab-analysis" hidden>
+    <h3>٢. اختر التحليل والأعمدة</h3><p id="lab-source"></p>
+    <div class="lab-fields">
+     <label>أسلوب التحليل<select id="lab-method"><option value="describe">الإحصاء الوصفي</option><option value="paired">اختبار t مرتبط</option><option value="welch">اختبار ويلش لمجموعتين</option><option value="anova">تحليل التباين الأحادي</option><option value="correlation">بيرسون وانحدار خطي بسيط</option><option value="chi">كاي تربيع</option></select></label>
+     <label>العمود الأول<select id="lab-x"></select></label><label id="lab-y-wrap">العمود الثاني<select id="lab-y"></select></label>
+    </div><p class="fine" id="lab-hint"></p><div class="lab-actions"><button class="button dark" id="lab-run" type="button">حلّل وارسم</button><button class="button light" id="lab-raw" type="button" hidden>نزّل البيانات الخام CSV</button></div>
+    <details><summary>معاينة أول ١٠ صفوف</summary><div id="lab-preview"></div></details>
+   </section>
+   <section class="panel" id="lab-result" hidden aria-labelledby="lab-result-title">
+     <div class="lab-actions no-print"><button class="button light" id="lab-report" type="button">نزّل النتائج CSV</button><button class="button dark" id="lab-print" type="button">طباعة / PDF</button></div>
+     <p class="lab-print-brand">مرصد الذات للقياس والتقويم</p><h3 id="lab-result-title" tabindex="-1"></h3><p id="lab-result-source"></p>
+     <p id="lab-interpretation"></p><div id="lab-result-table"></div><figure id="lab-chart"></figure><div id="lab-breakdown"></div>
+   </section>
+   <section class="panel no-print"><h3>أرشيف المختبر</h3><div class="lab-actions"><input type="text" maxlength="100" data-lab-archive-title placeholder="اسم التقرير" aria-label="اسم التقرير"><button class="button light" type="button" data-lab-archive-save>احفظ ملخص التقرير</button></div><div data-lab-archive-list></div></section>
   </section>
   <section class="workflow-top no-print" data-screen="grade-steps" aria-label="مراحل تحليل الدرجات">
    <div class="workflow-caption"><a href="#home">الرئيسية</a><span aria-hidden="true">/</span><span>تحليل الدرجات</span></div>
