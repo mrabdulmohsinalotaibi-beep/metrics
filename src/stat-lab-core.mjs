@@ -61,4 +61,5 @@ export function simulate({n,seed,design,mean,sd,signal}){
   else if(design==='describe')r=[id,num(x)];
   else r=[id,num(x+signal*g),group]; rows.push(r);
  }return {headers,rows};
-}
+}export const studentTwoSidedP=tp;
+export const student95Critical=crit;

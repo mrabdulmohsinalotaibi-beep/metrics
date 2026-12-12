@@ -1,3 +1,4 @@
+import {installIRT} from './lab-irt.mjs';
 import {installAssessmentLanding} from './lab-assessment.mjs';
 import {installPsychology} from './lab-psychology.mjs';
 import {installEconomics} from './lab-economics.mjs';
@@ -460,5 +461,6 @@ new MutationObserver(()=>{homeStatus.textContent=syncStatus.textContent;}).obser
 setDomainArchiveNotifier(()=>archiveSync.changed());
 installStatLab();
 installAssessmentLanding($('assessment'));
+installIRT($('irt'));
 installPsychology($('psychology'));
 installEconomics($('economics'));

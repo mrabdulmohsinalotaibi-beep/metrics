@@ -10,7 +10,7 @@ export function table(headers,rows){const wrapper=el('div'),t=el('table'),head=e
 }
 export function downloadRows(filename,rows){
  const u=URL.createObjectURL(new Blob(['\ufeff',rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
- const a=el('a');a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+ const a=el('a');a.href=u;a.download=window.__athatNativeReady?'athat-metrics-summary.csv':filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
 }
 export function wireImport({file,sheet,sheetWrap,status,use}){
  let seq=0, tables=[];
@@ -32,7 +32,10 @@ function plot(points,title,mode){
  const f=el('figure'),g=svg('svg',{viewBox:'0 0 570 250',role:'img','aria-label':title});
  f.className='domain-chart';f.append(el('figcaption',title),g);
  const p=points.filter(x=>Number.isFinite(x[1]));if(!p.length)return f;
- const [l,r,t,b]=[55,548,18,208],min=Math.min(...p.map(x=>x[1]),...(mode==='bar'?[0]:[])),max=Math.max(...p.map(x=>x[1]),...(mode==='bar'?[0]:[])),span=max-min||1,Y=y=>min===max?(t+b)/2:b-(b-t)*(y-min)/span;
+ const [l,r,t,b]=[55,548,18,208];
+ let min=mode==='bar'?0:Infinity,max=mode==='bar'?0:-Infinity;
+ for(const [,y] of p){min=Math.min(min,y);max=Math.max(max,y);}
+ const span=max-min||1,Y=y=>min===max?(t+b)/2:b-(b-t)*(y-min)/span;
  const x=i=>mode==='bar'?l+(r-l)*(i+.5)/p.length:l+(r-l)*(p.length===1?.5:i/(p.length-1));
  function tx(x,y,label){const e=svg('text',{x,y,'text-anchor':'middle',fill:'#40435a','font-size':11});e.textContent=label;g.append(e);}
  for(let j=0;j<5;j++){const v=min+(max-min)*j/4,y=Y(v);g.append(svg('line',{x1:l,y1:y,x2:r,y2:y,stroke:'#ddd5db'}));tx(27,y+4,fmt(v));if(min===max)break;}

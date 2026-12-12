@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',woff2:'font/woff2'};
+const server=createServer(async(req,res)=>{const u=new URL(req.url,'http://localhost'),f=u.pathname==='/'?'index.html':u.pathname.slice(1);try{
+ const b=await readFile(new URL('../dist/'+f,import.meta.url));
+ res.writeHead(200,{'Content-Type':types[f.split('.').at(-1)],'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'"});res.end(f==='index.html'?b.toString('utf8').replace('__METRICS_REPORT_AUTHOR__','أ. صاحب التقرير التجريبي'):b);
+}catch{res.writeHead(404).end();}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const base='http://127.0.0.1:'+server.address().port,b=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
+try{
+ const p=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});p.setDefaultTimeout(6500);const errs=[];p.on('pageerror',e=>errs.push(e.message));
+ await p.goto(base);
+ for(const name of ['المختبر الإحصائي','الاختبارات والقياس','علم النفس والاستبانات','الاقتصاد والمؤشرات'])assert.equal(await p.locator('.workspace-card').filter({hasText:name}).count(),1);
+ async function screen(id){await p.goto(base+'/#'+id);await p.locator('#'+id+'[data-active=true]').waitFor();assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);}
+ async function dl(btn){const d=p.waitForEvent('download');await btn.click();return await d;}
+ await screen('assessment');assert.equal(await p.getByRole('link',{name:'افتح القياس المتقدم'}).count(),1);await p.getByRole('button',{name:'ولّد درجات وإجابات'}).click();
+ const answers=await dl(p.getByRole('button',{name:'نزّل إجابات الطلاب CSV'}));const key=await dl(p.getByRole('button',{name:'نزّل مفتاح التصحيح CSV'}));
+ assert.match(await readFile(await key.path(),'utf8'),/A\|B\|C\|D/);
+ await screen('item-studio');await p.locator('#item-answers').setInputFiles({name:'demo-answers.csv',mimeType:'text/csv',buffer:await readFile(await answers.path())});await p.locator('#item-key').setInputFiles({name:'demo-key.csv',mimeType:'text/csv',buffer:await readFile(await key.path())});await p.locator('#item-run').click();await p.locator('#item-table tbody tr').first().waitFor();
+ console.log('assessment passed');
+ await screen('psychology');await p.getByRole('button',{name:'ولّد الاستجابات'}).click();await p.getByRole('button',{name:'حلّل البُعد'}).click();
+ await p.locator('#psychology [data-lab-archive-save]').click();await p.locator('#psychology [data-lab-archive-list] article').waitFor();
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);
+ await screen('economics');await p.getByRole('button',{name:'ولّد مؤشرًا شهريًا'}).click();await p.locator('#econ-mode').selectOption('forecast');await p.getByRole('button',{name:'حلّل المؤشر'}).click();await p.locator('#economics figure').first().waitFor();
+ assert.equal(await p.locator('#economics [data-lab-archive-list] article').count(),0);
+ await p.locator('#economics [data-lab-archive-title]').fill('تقرير شهري تجريبي');await p.locator('#economics [data-lab-archive-save]').click();await p.getByText('تقرير شهري تجريبي',{exact:true}).waitFor();
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);
+ await p.reload();await p.getByRole('button',{name:'فتح التقرير'}).click();await p.locator('#economics figure').first().waitFor();
+ await p.locator('#econ-ols-demo').click();await p.getByRole('button',{name:'حلّل المؤشر'}).click();
+ await p.locator('#econ-result').waitFor();assert.match(await p.locator('#econ-result-title').textContent(),/الانحدار الخطي المتعدد/);
+ assert.match(await p.locator('#econ-result').textContent(),/HC3/);
+ await p.locator('#econ-did-demo').click();await p.getByRole('button',{name:'حلّل المؤشر'}).click();
+ await p.locator('#econ-result').waitFor();assert.match(await p.locator('#econ-result-title').textContent(),/الفرق في الفروق/);
+ assert.match(await p.locator('#econ-result').textContent(),/سيتوازيان دون السياسة/);
+ await screen('psychology');await p.getByRole('button',{name:'ولّد الاستجابات'}).click();
+ await p.locator('#psy-method').selectOption('cfa');await p.getByRole('button',{name:'حلّل البُعد'}).click();
+ await p.getByText('أوميغا أحادي البُعد',{exact:true}).waitFor();
+ await p.getByRole('button',{name:'استكشاف البُعدين'}).click();await p.getByRole('button',{name:'حلّل البُعد'}).click();
+ await p.getByText('التحليل العاملي الاستكشافي (ML + Varimax)',{exact:true}).waitFor();
+ await screen('irt');await p.locator('[data-irt-demo]').click();
+ await p.locator('[data-irt-run]').click();
+ await p.locator('[data-irt-results]').getByText('معايرة الفقرات: نموذج راش',{exact:true}).waitFor();
+ await p.locator('[data-irt-model]').selectOption('2pl');await p.locator('[data-irt-run]').click();
+ await p.locator('[data-irt-results]').getByText('معايرة الفقرات: النموذج ثنائي المعلمة',{exact:true}).waitFor();
+ assert.match(await p.locator('[data-irt-results]').textContent(),/تقارب التقدير/);
+ await p.locator('[data-irt-model]').selectOption('dif');await p.locator('[data-irt-run]').click();
+ await p.locator('[data-irt-results]').getByText('الأداء التفاضلي للفقرات: مانتل–هانزل',{exact:true}).waitFor();
+ assert.equal(await p.locator('[data-irt-results] tbody tr').count(),8);
+ assert.match(await p.locator('[data-irt-results] tbody tr').nth(4).textContent(),/٣٫٤٣٢/);
+ const pdf=await p.pdf({format:'A4',preferCSSPageSize:true,printBackground:true});assert(pdf.length>12000);
+ console.log('economic and survey isolation, factor analysis, Rasch, 2PL and DIF passed');
+ await screen('stat-lab');await p.getByText('وش تبي تعرف؟ اختر سؤالك',{exact:true}).click();await p.getByRole('button',{name:'هل تغيرت النتيجة لنفس الأشخاص؟'}).click();assert.equal(await p.locator('#lab-design').inputValue(),'paired');await p.getByRole('button',{name:'ولّد البيانات'}).click();await p.locator('#lab-run').click();await p.locator('#lab-result').waitFor();
+ await p.locator('#stat-lab [data-lab-archive-save]').click();await p.locator('#stat-lab [data-lab-archive-list] article').waitFor();
+ await screen('archive');assert.equal(await p.locator('#archive-list').getByText('تقرير شهري تجريبي',{exact:true}).count(),0);
+ const tablet=await b.newPage({viewport:{width:820,height:1024},hasTouch:true});for(const path of ['assessment','psychology','economics','stat-lab','irt']){await tablet.goto(base+'/#'+path);await tablet.locator('#'+path+'[data-active=true]').waitFor();assert.equal(await tablet.evaluate(()=>document.documentElement.scrollWidth),820);}await tablet.close();
+ assert.deepEqual(errs,[]);console.log('PASS four workspaces, generators, uploads, forecast and independent encrypted archives');
+} finally {await b.close();server.close();}

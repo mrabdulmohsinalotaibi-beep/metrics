@@ -46,6 +46,12 @@ export async function unpack(key,id,bytes,reviver){
  const grade=a?.type==='real'&&Array.isArray(a.first?.rows)&&Array.isArray(o.snapshot.source);
  const items=a?.type==='items'&&o?.entry?.type==='items'&&Array.isArray(a.dataset?.key)&&a.dataset.key.length>=2&&a.dataset.key.length<=150&&
     Array.isArray(a.dataset.rows)&&a.dataset.rows.length<=5000&&a.dataset.rows.every(row=>Array.isArray(row)&&row.length===a.dataset.key.length);
- if(o?.entry?.id!==id||typeof o.entry.title!=='string'||o.snapshot?.version!==1||(!grade&&!items))throw Error('invalid-record');
+ const kind=o?.entry?.type, summary=o?.snapshot?.result;
+ // A domain snapshot carries an explicitly selected report, not the imported worksheet.
+ const domain=['domain:statistics','domain:psychology','domain:economics','domain:irt'].includes(kind)&&
+   o.snapshot?.kind===kind&&summary&&typeof summary==='object'&&!Array.isArray(summary)&&
+   typeof summary.title==='string'&&summary.title.length<=100&&
+   data.byteLength<=4*1024*1024;
+ if(o?.entry?.id!==id||typeof o.entry.title!=='string'||o.snapshot?.version!==1||(!grade&&!items&&!domain))throw Error('invalid-record');
  return o;
 }

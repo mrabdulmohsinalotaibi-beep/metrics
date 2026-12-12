@@ -1,5 +1,7 @@
 import {normalize,parseNumber} from './core.mjs';
 import {el,table,fmt,downloadRows,wireImport,wireArchive,lineChart,barChart} from './domain-lab-ui.mjs';
+import {simulateDID,simulateOLS} from './lab-economics-models.mjs';
+import {econModelFields,econModelReport,econModelPanels,econModelCsv,wireEconModels} from './lab-economics-models-ui.mjs';
 
 const requireValid=(v,m)=>{if(!v)throw Error(m);};
 const pct=v=>v==null?'—':fmt(v)+'٪';
@@ -43,11 +45,32 @@ export function simulateEconomics({n=36,seed=1488,base=1200,drift=22,season=110,
  return {headers:['الشهر','قيمة المؤشر'],rows:Array.from({length:n},(_,i)=>[monthLabel(start+i),Math.round(100*(base+i*drift+season*Math.sin(2*Math.PI*i/12)+noise*(rng()*2-1)))/100])};
 }
 
-export const forecastLabels={naive:'آخر قيمة',drift:'اتجاه خطي من أول وآخر قيمة',seasonal:'قيمة الشهر نفسه من السنة الماضية'};
+export const forecastLabels={naive:'آخر قيمة',drift:'اتجاه خطي من أول وآخر قيمة',seasonal:'قيمة الشهر نفسه من السنة الماضية',arima110:'ARIMA(1,1,0) بثابت'};
 const baseline=(train,h,key)=>{
  const last=train.at(-1),step=(last-train[0])/(train.length-1);
  return Array.from({length:h},(_,i)=>key==='seasonal'?train[train.length-12+i%12]:key==='drift'?last+step*(i+1):last);
 };
+
+// Conditional least squares on first differences: Δy[t] = c + φ Δy[t-1] + e[t].
+// This is a fixed, non-seasonal order, not Auto-ARIMA or maximum-likelihood fitting.
+export function fitARIMA110(train){
+ if(train.length<18)return {error:'يحتاج ARIMA إلى ١٨ شهرًا على الأقل قبل فترة الاختبار.'};
+ if(!train.every(Number.isFinite))return {error:'القيم غير صالحة لتقدير نموذج ARIMA.'};
+ const d=train.slice(1).map((v,i)=>v-train[i]),x=d.slice(0,-1),y=d.slice(1),mx=mean(x),my=mean(y);
+ const xx=x.reduce((s,v)=>s+(v-mx)**2,0), yy=y.reduce((s,v)=>s+(v-my)**2,0);
+ const scale=Math.max(1,Math.abs(mx),Math.abs(my));
+ if(!(xx>1e-24*x.length*scale**2&&yy>1e-24*y.length*scale**2))return {error:'الفروق الشهرية ثابتة أو شبه ثابتة؛ استُبعد ARIMA.'};
+ const xy=x.reduce((s,v,i)=>s+(v-mx)*(y[i]-my),0),phi=xy/xx,c=my-phi*mx;
+ if(!Number.isFinite(phi)||Math.abs(phi)>=.98)return {error:'تقدير معامل الفروق في ARIMA غير مستقر أو قريب من جذر الوحدة.'};
+ const sse=x.reduce((s,v,i)=>s+((y[i]-my)-phi*(v-mx))**2,0);
+ if(!(sse>Math.max(1e-24*y.length*scale**2,1e-12*yy)))return {error:'الفروق تتبع علاقة شبه تامة؛ استُبعد ARIMA لتفادي نموذج غير قابل للتقييم عمليًا.'};
+ return {phi,c,longRun:c/(1-phi),lastDifference:d.at(-1),lastLevel:train.at(-1),residualSd:Math.sqrt(sse/(y.length-2))};
+}
+export function forecastARIMA110(fit,h){
+ if(fit.error)throw Error(fit.error);
+ const {phi,c}=fit;let {lastDifference,lastLevel}=fit;
+ return Array.from({length:h},()=>{lastDifference=c+phi*lastDifference;lastLevel+=lastDifference;return lastLevel;});
+}
 
 export function forecastMonthly(series,{horizon=6,holdout=6}={}){
  requireValid(!series.missing,'التنبؤ يحتاج شهورًا متتالية بلا فجوات؛ لا تُعوّض الأشهر الناقصة تلقائيًا.');
@@ -57,15 +80,18 @@ export function forecastMonthly(series,{horizon=6,holdout=6}={}){
  requireValid(train.length>=6,'أبقِ ٦ شهور على الأقل للتدريب قبل فترة الاختبار.');
  requireValid(series.last.k+horizon<10000*12,'أفق التنبؤ يتجاوز نطاق التاريخ المدعوم.');
  const methods=train.length>=12?['naive','drift','seasonal']:['naive','drift'];
- const comparisons=methods.map(key=>{const predictions=baseline(train,holdout,key),diff=test.map((y,i)=>predictions[i]-y);
+ const arimaFit=fitARIMA110(train);if(!arimaFit.error)methods.push('arima110');
+ const comparisons=methods.map(key=>{const predictions=key==='arima110'?forecastARIMA110(arimaFit,holdout):baseline(train,holdout,key),diff=test.map((y,i)=>predictions[i]-y);
   return {key,predictions,mae:mean(diff.map(Math.abs)),rmse:Math.sqrt(mean(diff.map(x=>x*x)))};
  }).sort((a,b)=>a.mae-b.mae||a.rmse-b.rmse||methods.indexOf(a.key)-methods.indexOf(b.key));
- const best=comparisons[0],future=baseline(ys,horizon,best.key).map((y,i)=>({k:series.last.k+i+1,y}));
- return {comparisons,best,future,holdout,start:points.at(-holdout).k,validation:points.slice(-holdout).map((p,i)=>({...p,prediction:best.predictions[i]}))};
+ const bestValidation=comparisons[0],refit=bestValidation.key==='arima110'?fitARIMA110(ys):null;
+ const best=refit?.error?comparisons[1]:bestValidation;
+ const future=(best.key==='arima110'?forecastARIMA110(refit,horizon):baseline(ys,horizon,best.key)).map((y,i)=>({k:series.last.k+i+1,y}));
+ return {comparisons,best,bestValidation,future,holdout,arimaFit,arimaRefit:refit,start:points.at(-holdout).k,validation:points.slice(-holdout).map((p,i)=>({...p,prediction:best.predictions[i]}))};
 }
 
 const markup=`
- <header class="section-head no-print"><div><a href="#home">الرئيسية</a><h2 id="econ-heading">الاقتصاد والمؤشرات</h2><p>تابع نمو مؤشر شهري، وقارن طرق تنبؤ بسيطة على أشهر لم تدخل في التدريب.</p></div></header>
+ <header class="section-head no-print"><div><a href="#home">الرئيسية</a><h2 id="econ-heading">الاقتصاد والمؤشرات</h2><p>تابع النمو وتنبأ بالمؤشرات، أو حلّل ارتباط المتغيرات وقيّم تغير النتائج بعد تطبيق سياسة.</p></div></header>
  <div class="lab-inputs no-print">
   <form class="panel" id="econ-generate" aria-label="توليد مؤشر اقتصادي افتراضي">
    <h3>١. ولّد بيانات افتراضية</h3><p class="fine">مثال تدريبي فيه اتجاه وموسمية. لا يمثّل بيانات اقتصادية حقيقية.</p>
@@ -78,20 +104,21 @@ const markup=`
     <label>سعة التذبذب العشوائي<input id="econ-noise" type="number" required min="0" max="100000000" step="any" value="26"></label>
    </div><button type="submit" class="button dark">ولّد مؤشرًا شهريًا</button>
   </form>
-  <article class="panel"><h3>أو ارفع بياناتك</h3><p class="fine">ملف XLSX أو CSV أو TSV. ضع شهرًا واحدًا لكل صف بصيغة YYYY-MM وقيمة رقمية للمؤشر.</p>
-    <label>ملف المؤشرات الشهرية<input type="file" id="econ-file" accept=".xlsx,.csv,.tsv"></label>
+  <article class="panel"><h3>أو ارفع بياناتك</h3><p class="fine">ملف XLSX أو CSV أو TSV. للسلسلة الزمنية: صف لكل شهر بصيغة YYYY-MM. للانحدار: صف لكل مشاهدة. ولتقييم السياسة: صف لكل وحدة وفترة.</p>
+    <label>ملف البيانات الاقتصادية<input type="file" id="econ-file" accept=".xlsx,.csv,.tsv"></label>
     <label id="econ-sheet-wrap" hidden>ورقة العمل<select id="econ-sheet"></select></label>
     <p class="fine">التحليل يتم على جهازك. عند الحفظ، يُضاف ملخّص التقرير إلى أرشيف الاقتصاد فقط.</p>
+    <div class="lab-actions"><button class="button light" type="button" id="econ-ols-demo">ولّد بيانات الانحدار</button><button class="button light" type="button" id="econ-did-demo">ولّد بيانات تقييم سياسة</button></div>
   </article>
  </div>
  <p class="notice no-print" id="econ-status" role="status" aria-live="polite"></p>
  <section class="panel no-print" id="econ-analysis" hidden><h3>٢. اختر المؤشر وطريقة التحليل</h3><p id="econ-source"></p>
   <form id="econ-run-form"><div class="lab-fields">
-   <label>عمود الشهر<select id="econ-month"></select></label><label>عمود قيمة المؤشر<select id="econ-value"></select></label>
-   <label>نوع التحليل<select id="econ-mode"><option value="trend">الاتجاه والنمو الشهري والسنوي</option><option value="forecast">الاتجاه والنمو والتنبؤ</option></select></label>
+   <label>نوع التحليل<select id="econ-mode"><option value="trend">الاتجاه والنمو الشهري والسنوي</option><option value="forecast">الاتجاه والنمو والتنبؤ</option><option value="ols">الانحدار الخطي المتعدد</option><option value="did">تقييم سياسة: الفرق في الفروق</option></select></label>
+   <label id="econ-month-wrap">عمود الشهر<select id="econ-month"></select></label><label id="econ-value-wrap">عمود قيمة المؤشر<select id="econ-value"></select></label>
    <label id="econ-horizon-wrap" hidden>أفق التنبؤ بالأشهر<input type="number" min="1" max="12" step="1" value="6" id="econ-horizon"></label>
    <label id="econ-holdout-wrap" hidden>عدد أشهر اختبار الدقة<input type="number" min="1" max="12" step="1" value="6" id="econ-holdout"></label>
-  </div><div class="lab-actions"><button class="button dark" type="submit">حلّل المؤشر</button><button class="button light" type="button" id="econ-raw">نزّل البيانات الخام CSV</button></div></form>
+  </div>${econModelFields}<div class="lab-actions"><button class="button dark" type="submit">حلّل المؤشر</button><button class="button light" type="button" id="econ-raw">نزّل البيانات الخام CSV</button></div></form>
  </section>
  <section class="panel" id="econ-result" hidden aria-labelledby="econ-result-title">
    <h3 id="econ-result-title" tabindex="-1"></h3><p id="econ-report-source"></p><p id="econ-interpretation"></p><div id="econ-metrics"></div><div id="econ-figures"></div><div id="econ-summary-table"></div><div id="econ-forecast-result"></div>
@@ -107,11 +134,17 @@ function makeReport(series,future,source,synthetic){
  if(overall!=null) insight+=(overall===0?'القيمة الأخيرة تساوي الأولى. ':'تغيرت القيمة الأخيرة عن الأولى بنسبة '+pct(overall)+'. ');
  else insight+='لا تُحسب نسبة التغير الإجمالية لأن قيمة البداية ليست موجبة. ';
  if(missing)insight+='يوجد '+fmt(missing)+' شهرًا غير متوفر؛ الرسم يعرض القيم المرصودة فقط ولا يعوّض الناقص. ';
- if(future)insight+='الأقل خطأً في فترة الاختبار المحددة: '+forecastLabels[future.best.key]+'، بمتوسط خطأ مطلق '+fmt(future.best.mae)+' من وحدة المؤشر. التوقعات نقطية، بلا فواصل تنبؤ، ولا تقيس أثر سياسة. ';
+ if(future){
+  const f=future.bestValidation??future.best;
+  insight+='الأقل خطأً في فترة الاختبار المحددة: '+forecastLabels[f.key]+'، بمتوسط خطأ مطلق '+fmt(f.mae)+' من وحدة المؤشر. ';
+  if(future.arimaRefit?.error)insight+='تعذّرت إعادة ملاءمة هذا النموذج على كامل السلسلة؛ استُخدمت الطريقة التالية في الترتيب للتنبؤ. ';
+  insight+='التوقعات نقطية، بلا فواصل تنبؤ، ولا تقيس أثر سياسة. ';
+ }
  if(synthetic)insight+='هذه بيانات افتراضية للتدريب، ولا تُستخدم لاتخاذ قرار فعلي.';
  return {title:future?'تقرير اتجاه المؤشر والتنبؤ الشهري':'تقرير اتجاه المؤشر والنمو',source,synthetic,insight,n:points.length,missing,
   metrics:[['عدد الأشهر الصالحة',points.length],['صفوف غير صالحة استُبعدت',excluded],['الأشهر المفقودة داخل الفترة',missing],['متوسط قيمة المؤشر',average],['متوسط الفروق بين الأشهر المتتالية',meanChange],['التغير من أول شهر إلى آخر شهر',pct(overall)]],
-  summary:points.slice(-120).map(p=>[monthLabel(p.k),p.y,p.mom,p.yoy]),forecast:future?{best:forecastLabels[future.best.key],start:monthLabel(future.start),holdout:future.holdout,comparison:future.comparisons.map(r=>[forecastLabels[r.key],r.mae,r.rmse]),future:future.future.map(r=>[monthLabel(r.k),r.y]),validation:future.validation.map(r=>[monthLabel(r.k),r.y,r.prediction])}:null};
+  summary:points.slice(-120).map(p=>[monthLabel(p.k),p.y,p.mom,p.yoy]),forecast:future?{best:forecastLabels[future.best.key],start:monthLabel(future.start),holdout:future.holdout,comparison:future.comparisons.map(r=>[forecastLabels[r.key],r.mae,r.rmse]),future:future.future.map(r=>[monthLabel(r.k),r.y]),validation:future.validation.map(r=>[monthLabel(r.k),r.y,r.prediction]),
+   arimaDetail:future.arimaFit.error||('ARIMA(1,1,0) غير موسمي؛ يتنبأ بفرق الشهر من فرق الشهر السابق وثابت، بتقدير المربعات الصغرى الشرطي. معامل الفروق في التدريب: '+fmt(future.arimaFit.phi)+(future.arimaRefit&&!future.arimaRefit.error?'؛ وبعد إعادة الملاءمة: '+fmt(future.arimaRefit.phi):'')+'.')}:null};
 }
 
 export function installEconomics(root){
@@ -122,10 +155,20 @@ export function installEconomics(root){
  const status=m=>$('status').textContent=m;
  const clear=()=>{result=null;$('result').hidden=true;};
  const simSource='بيانات افتراضية مولّدة على هذا الجهاز';
+ const models=wireEconModels(root,()=>state,clear);
+ function modeChanged(){const mode=$('mode').value,isSeries=mode==='trend'||mode==='forecast';
+  $('month-wrap').hidden=$('value-wrap').hidden=!isSeries;
+  $('horizon-wrap').hidden=$('holdout-wrap').hidden=mode!=='forecast';
+  $('ols-wrap').hidden=mode!=='ols';$('did-wrap').hidden=mode!=='did';clear();
+ }
  function render(report){
   result=report;$('result-title').textContent=report.title;$('report-source').textContent=report.source;
   $('interpretation').textContent=report.insight;
   $('metrics').replaceChildren(table(['المؤشر','القيمة'],report.metrics));
+  if(report.kind==='ols'||report.kind==='did'){
+   const model=econModelPanels(report);$('figures').replaceChildren(model.chart);$('summary-table').replaceChildren(model.model);
+   $('forecast-result').replaceChildren(...model.extra);$('result').hidden=false;return;
+  }
   const a=report.summary,chartRows=a.slice(-48);
   const observedGraph=report.missing?barChart:lineChart;
   $('figures').replaceChildren(observedGraph(chartRows.map(x=>x.slice(0,2)),'قيمة المؤشر: آخر '+fmt(chartRows.length)+' شهرًا مرصودًا'));
@@ -134,31 +177,41 @@ export function installEconomics(root){
   $('summary-table').replaceChildren(el('h4','آخر '+fmt(Math.min(a.length,24))+' شهرًا مرصودًا'),table(['الشهر','قيمة المؤشر','التغير الشهري (٪)','التغير السنوي (٪)'],a.slice(-24)));
   const f=report.forecast;
   $('forecast-result').replaceChildren();
-  if(f)$('forecast-result').append(el('h4','اختبار الدقة على فترة لاحقة'),el('p','من '+f.start+'، '+fmt(f.holdout)+' أشهر دون تدريب عليها. نقيس الخطأ بوحدة المؤشر.'),table(['الطريقة','متوسط الخطأ المطلق MAE','جذر متوسط مربع الخطأ RMSE'],f.comparison),table(['شهر الاختبار','القيمة الفعلية','التنبؤ'],f.validation),el('h4','التوقع للأشهر التالية: '+f.best),lineChart(f.future,'تنبؤات نقطية مستقبلية'),table(['الشهر','القيمة المتوقعة'],f.future));
+  if(f)$('forecast-result').append(el('h4','اختبار الدقة على فترة لاحقة'),el('p','من '+f.start+'، '+fmt(f.holdout)+' أشهر دون تدريب عليها. نقيس الخطأ بوحدة المؤشر.'),table(['الطريقة','متوسط الخطأ المطلق MAE','جذر متوسط مربع الخطأ RMSE'],f.comparison),...(f.arimaDetail?[el('p',f.arimaDetail)]:[]),el('p','نتائج فترة الاختبار للطريقة المستخدمة: '+f.best),table(['شهر الاختبار','القيمة الفعلية','التنبؤ'],f.validation),el('h4','التوقع للأشهر التالية: '+f.best),lineChart(f.future,'تنبؤات نقطية: '+f.best),table(['الشهر','القيمة المتوقعة'],f.future));
   $('result').hidden=false;
  }
  function options(s,headers){s.replaceChildren(...headers.map((h,j)=>{const o=el('option',normalize(h)||'عمود '+fmt(j+1));o.value=String(j);return o;}));}
- function use({headers,rows,label},synthetic=false){
-  if(headers.length<2)throw Error('يحتاج الملف عمودًا للشهر وآخر لقيمة المؤشر.');
-  state={headers,rows,synthetic,source:synthetic?simSource:'بيانات مستوردة محليًا'+(label?' من '+String(label).slice(0,70):'')};
+ function use({headers,rows,label},synthetic=false,design=null){
+  if(headers.length<2)throw Error('يحتاج الملف عمودين على الأقل.');
+  state={headers,rows,synthetic,design,source:synthetic?simSource:'بيانات مستوردة محليًا'+(label?' من '+String(label).slice(0,70):'')};
   options($('month'),headers);options($('value'),headers);
   const month=headers.findIndex(h=>/(شهر|تاريخ|الفترة|month|date|period)/i.test(normalize(h))),selected=Math.max(month,0);
   $('month').value=String(selected);$('value').value=String(selected===0?1:0);
-  $('source').textContent=state.source+'؛ '+fmt(rows.length)+' صف.';$('analysis').hidden=false;clear();
+  if(design)$('mode').value=design;
+  models.configure(state);modeChanged();$('source').textContent=state.source+'؛ '+fmt(rows.length)+' صف.';$('analysis').hidden=false;
  }
  const resetImport=wireImport({file:$('file'),sheet:$('sheet'),sheetWrap:$('sheet-wrap'),status,use});
  wireArchive({root,section:'economics',current:()=>result,restore:r=>{resetImport();state=null;$('analysis').hidden=true;render(r);status('فُتح التقرير من الأرشيف.');},status});
  const number=id=>{const v=$(id).value.trim();return v?Number(v):NaN;};
- $('generate').addEventListener('submit',e=>{e.preventDefault();try{const data=simulateEconomics({n:number('n'),seed:number('seed'),base:number('base'),drift:number('drift'),season:number('season'),noise:number('noise')});resetImport();use(data,true);status('تولدت البيانات الافتراضية. اختر التحليل.');}catch(err){status(err.message);}});
- $('mode').addEventListener('change',()=>{const hide=$('mode').value!=='forecast';$('horizon-wrap').hidden=$('holdout-wrap').hidden=hide;clear();});
+ $('generate').addEventListener('submit',e=>{e.preventDefault();try{const data=simulateEconomics({n:number('n'),seed:number('seed'),base:number('base'),drift:number('drift'),season:number('season'),noise:number('noise')});resetImport();use(data,true,$('mode').value==='forecast'?'forecast':'trend');status('تولدت البيانات الافتراضية. اختر التحليل.');}catch(err){status(err.message);}});
+ for(const [mode,generator] of [['ols',simulateOLS],['did',simulateDID]])$(mode+'-demo').addEventListener('click',()=>{
+  try{const data=generator({seed:number('seed')});resetImport();use(data,true,mode);status('تولدت بيانات التدريب الافتراضية. اضغط «حلّل المؤشر».');}catch(err){status(err.message);}
+ });
+ $('mode').addEventListener('change',modeChanged);
  for(const id of ['month','value','horizon','holdout'])$(id).addEventListener('change',clear);
  $('run-form').addEventListener('submit',e=>{e.preventDefault();clear();if(!state)return;
-  try{const monthly=summarizeMonths(state.rows,{month:number('month'),value:number('value')});
-   const future=$('mode').value==='forecast'?forecastMonthly(monthly,{horizon:number('horizon'),holdout:number('holdout')}):null;
-   render(makeReport(monthly,future,state.source,state.synthetic));status('تم تحليل المؤشر.');$('result-title').focus({preventScroll:true});
+  try{const mode=$('mode').value;
+   if(mode==='ols'||mode==='did')render(econModelReport(root,state,mode));
+   else{const monthly=summarizeMonths(state.rows,{month:number('month'),value:number('value')});
+    const future=mode==='forecast'?forecastMonthly(monthly,{horizon:number('horizon'),holdout:number('holdout')}):null;
+    render(makeReport(monthly,future,state.source,state.synthetic));}
+   status('تم تحليل المؤشر.');$('result-title').focus({preventScroll:true});
   }catch(e){status(e.message);}
  });
  $('raw').addEventListener('click',()=>state&&downloadRows(state.synthetic?'athat-simulated-economics.csv':'athat-selected-economics.csv',[state.headers,...state.rows]));
- $('csv').addEventListener('click',()=>{if(!result)return;const r=result,f=r.forecast;downloadRows('athat-economics-report.csv',[[r.title],[r.source],[r.insight],[],...r.metrics,[],['الشهر','قيمة المؤشر','التغير الشهري (٪)','التغير السنوي (٪)'],...r.summary.map(a=>a.map(nullable)),...(f?[[],['مدة الاختبار',f.holdout],['بداية الاختبار',f.start],['طريقة التنبؤ',f.best],['الطريقة','MAE','RMSE'],...f.comparison,[],['شهر الاختبار','القيمة الفعلية','التنبؤ'],...f.validation,[],['الشهر','القيمة المتوقعة'],...f.future]:[])]);});
+ $('csv').addEventListener('click',()=>{if(!result)return;const r=result,f=r.forecast;
+  const body=r.kind==='ols'||r.kind==='did'?econModelCsv(r):[[],['الشهر','قيمة المؤشر','التغير الشهري (٪)','التغير السنوي (٪)'],...r.summary.map(a=>a.map(nullable)),...(f?[[],['مدة الاختبار',f.holdout],['بداية الاختبار',f.start],['طريقة التنبؤ',f.best],...(f.arimaDetail?[['طريقة ARIMA',f.arimaDetail]]:[]),['الطريقة','MAE','RMSE'],...f.comparison,[],['شهر الاختبار','القيمة الفعلية','التنبؤ'],...f.validation,[],['الشهر','القيمة المتوقعة'],...f.future]:[])];
+  downloadRows('athat-economics-report.csv',[[r.title],[r.source],[r.insight],[],...r.metrics,...body]);
+ });
  $('print').addEventListener('click',()=>{if(result)window.print();});
 }

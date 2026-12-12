@@ -1,5 +1,6 @@
+import {factorSurvey} from './psych-factor-core.mjs';
 import { normalize, parseNumber } from './core.mjs';
-import {el, table, fmt, downloadRows, wireImport, wireArchive, barChart} from "./domain-lab-ui.mjs";
+import {el, table, fmt, downloadRows, wireImport, wireArchive, lineChart, barChart} from "./domain-lab-ui.mjs";
 
 const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
 const sq = (a, m = mean(a)) => a.reduce((s, v) => s + (v-m)**2, 0);
@@ -66,7 +67,7 @@ export function installPsychology(root) {
     <header class="section-head no-print"><div><a href="#home">الرئيسية</a><h2 id="psy-heading">علم النفس والاستبانات</h2><p>احسب درجة بُعد محدد، وافحص اتساق بنوده ووزّع الدرجات. ليس أداة تشخيص.</p></div></header>
     <div class="lab-inputs no-print">
       <form class="panel" id="psy-demo" aria-label="توليد بيانات استبانة">
-        <h3>ولّد استجابات افتراضية</h3><p class="fine">استبانة تجريبية ببعدين: التركيز والمثابرة، ولكل بُعد بند عكسي.</p>
+        <h3>ولّد استجابات افتراضية</h3><p class="fine">استبانة تجريبية ببعدين: التركيز والمثابرة، ولكل بُعد بند عكسي. اختر البنود كلها لتجربة التحليل الاستكشافي بعاملين.</p>
         <div class="lab-fields"><label>حجم العينة<input id="psy-n" type="number" min="10" max="5000" value="150" required></label><label>البذرة العشوائية<input id="psy-seed" type="number" min="0" max="4294967295" value="1488" required></label></div>
         <button class="button dark" type="submit">ولّد الاستجابات</button>
       </form>
@@ -80,14 +81,19 @@ export function installPsychology(root) {
       <h3>اختر البُعد وبنوده</h3><p id="psy-source"></p>
       <div class="lab-fields"><label>اسم البُعد<input id="psy-title" maxlength="90" placeholder="مثال: التركيز"></label><label>أدنى استجابة<input id="psy-min" type="number" step="1" value="1" required></label><label>أعلى استجابة<input id="psy-max" type="number" step="1" value="5" required></label></div>
       <p class="fine">اختر بنود بُعد واحد، وحدد ما يحتاج قلب الترميز. مثال من ١ إلى ٥: تتحول ١ إلى ٥، و٢ إلى ٤.</p>
-      <div id="psy-presets" class="lab-actions" hidden><button id="psy-focus" type="button" class="button light">مثال التركيز</button><button id="psy-persist" type="button" class="button light">مثال المثابرة</button></div>
+      <div id="psy-presets" class="lab-actions" hidden><button id="psy-focus" type="button" class="button light">مثال التركيز</button><button id="psy-persist" type="button" class="button light">مثال المثابرة</button><button id="psy-both" type="button" class="button light">استكشاف البُعدين</button></div>
       <div class="lab-table"><table><thead><tr><th scope="col">اسم العمود</th><th scope="col">بند ضمن البُعد</th><th scope="col">بند عكسي</th></tr></thead><tbody id="psy-items"></tbody></table></div>
+      <div class="lab-fields">
+        <label>طريقة التحليل<select id="psy-method"><option value="score">احتساب الدرجات والثبات</option><option value="efa">التحليل العاملي الاستكشافي EFA</option><option value="cfa">تحليل توكيدي أحادي العامل وأوميغا</option></select></label>
+        <label id="psy-factors-wrap" hidden>عدد العوامل المحدد مسبقًا<input id="psy-factors" type="number" min="1" max="6" value="2"></label>
+      </div>
+      <p id="psy-method-hint" class="fine">نتائج النموذج العاملي اختيارية، ولا تغيّر ترميز البنود.</p>
       <div class="lab-actions"><button class="button dark" type="submit">حلّل البُعد</button><button id="psy-raw" class="button light" type="button" hidden>نزّل الاستجابات الافتراضية CSV</button></div>
     </form>
     <section class="panel" id="psy-result" hidden aria-labelledby="psy-result-title">
       <div class="lab-actions no-print"><button id="psy-export" type="button" class="button light">نزّل النتائج CSV</button><button id="psy-print" type="button" class="button light">طباعة / PDF</button><button data-lab-archive-save type="button" class="button dark">احفظ التقرير</button></div>
-      <p class="lab-print-brand">مرصد الذات للقياس والتقويم</p><h3 id="psy-result-title" tabindex="-1"></h3><p id="psy-result-source"></p>
-      <p id="psy-interpretation"></p><div id="psy-summary"></div><div id="psy-chart"></div><h4>مراجعة البنود</h4><div id="psy-item-results"></div>
+      <p class="print-only">مرصد الذات للقياس والتقويم</p><h3 id="psy-result-title" tabindex="-1"></h3><p id="psy-result-source"></p>
+      <p id="psy-interpretation"></p><div id="psy-summary"></div><div id="psy-chart"></div><h4>مراجعة البنود</h4><div id="psy-item-results"></div><div id="psy-model" hidden></div>
     </section>
     <section class="panel no-print" aria-label="أرشيف علم النفس والاستبانات"><h3>أرشيف علم النفس والاستبانات</h3><div data-lab-archive-list></div></section>`;
   const $=id=>root.querySelector('#psy-'+id), status=message=>{$('status').textContent=message;};
@@ -95,10 +101,11 @@ export function installPsychology(root) {
   function clearResult() {result=null;$('result').hidden=true;}
   function applyPreset(key) {
     if(source?.type!=='sim')return;
-    const idx=key==='focus'?[1,2,3]:[4,5,6], reversed=idx[2];
-    $('title').value=key==='focus'?'التركيز':'المثابرة';$('min').value='1';$('max').value='5';
-    controls.forEach((c,i)=>{c.selected.checked=idx.includes(i);c.reverse.disabled=!c.selected.checked;c.reverse.checked=i===reversed;});
-    clearResult();
+    const idx=key==='focus'?[1,2,3]:key==='both'?[1,2,3,4,5,6]:[4,5,6], reversed=[3,6].filter(i=>idx.includes(i));
+    $('title').value=key==='focus'?'التركيز':key==='both'?'بُعدا التركيز والمثابرة':'المثابرة';$('min').value='1';$('max').value='5';
+    controls.forEach((c,i)=>{c.selected.checked=idx.includes(i);c.reverse.disabled=!c.selected.checked;c.reverse.checked=reversed.includes(i);});
+    if(key==='both'){$('method').value='efa';$('factors').value='2';}else $('method').value='score';
+    methodChanged();
   }
   function use(data,type) {
     source={...data,type};
@@ -109,10 +116,33 @@ export function installPsychology(root) {
       selected.addEventListener('change',()=>{reverse.disabled=!selected.checked;if(!selected.checked)reverse.checked=false;clearResult();});
       reverse.addEventListener('change',clearResult);a.append(selected);b.append(reverse);tr.append(label,a,b);fragment.append(tr);return {selected,reverse};
     });
-    $('items').replaceChildren(fragment); $('title').value=''; $('config').hidden=false; $('raw').hidden=type!=='sim';$('presets').hidden=type!=='sim';clearResult();
+    $('method').value='score';methodChanged();$('items').replaceChildren(fragment); $('title').value=''; $('config').hidden=false; $('raw').hidden=type!=='sim';$('presets').hidden=type!=='sim';clearResult();
     $('source').textContent=(type==='sim'?'بيانات افتراضية':'ملف مستورد')+' · '+fmt(data.rows.length)+' استجابة';
     if(type==='sim')applyPreset('focus');
     status(type==='sim'?'تم توليد الاستجابات واختيار بنود التركيز. تقدر تبدّل إلى المثابرة.':'تمت القراءة. اختر أعمدة البنود ولا تحدد عمود المعرّف.');
+  }
+  function methodChanged(){
+    const mode=$('method').value;$('factors-wrap').hidden=mode!=='efa';
+    $('method-hint').textContent=mode==='efa'?'نموذج عوامل مشتركة بطريقة الإمكان الأعظم ودوران Varimax المتعامد. اختر عدد العوامل؛ الرسم يساعدك على مراجعته. ليس تحليل المكونات الرئيسية.':mode==='cfa'?'اختبر هل يوافق نموذج عامل واحد محدد من قبل استجابات البنود. تقدير أوميغا مشروط بملاءمة هذا النموذج.':'نتائج النموذج العاملي اختيارية، ولا تغيّر ترميز البنود.';
+    clearResult();
+  }
+  function pDisplay(p){return p===null?null:p<.001?'أقل من ٠٫٠٠١':new Intl.NumberFormat('ar-SA',{maximumFractionDigits:5,numberingSystem:'arab'}).format(p);}
+  const modelName=m=>m.mode==='efa'?'التحليل العاملي الاستكشافي (ML + Varimax)':'التحليل العاملي التوكيدي الأحادي (ML)';
+  function modelRows(m){
+   const rows=[['العوامل',m.k],['البنود',m.p],['الاستجابات المكتملة',m.n],['درجات الحرية',m.df],['جذر متوسط مربعات البواقي المعيارية SRMR',m.srmr]];
+   if(m.mode==='cfa')rows.push(['كاي تربيع للنموذج',m.chiSquare],['قيمة p',pDisplay(m.pValue)],['مؤشر RMSEA',m.rmsea],['مؤشر CFI',m.cfi],['أوميغا أحادي البُعد',m.omega]);
+   return rows;
+  }
+  const loadingHeaders=m=>['البند',...Array.from({length:m.k},(_,i)=>'العامل '+fmt(i+1)),'التباين الفريد'];
+  const loadingRows=m=>m.loadings.map((row,i)=>[m.names[i],...row,m.unique[i]]);
+  function describeModel(m){
+   let note=m.mode==='efa'?'التحميلات تصف ارتباط البنود بالعوامل المقدّرة. عوامل Varimax متعامدة بحكم طريقة الدوران. الرسم يعرض القيم الذاتية لمصفوفة الارتباط، مو اختيارًا آليًا لعدد العوامل.':'التحميلات من نموذج مفترض بعامل واحد وبواقي غير مترابطة. مؤشرات المطابقة ليست حكمًا حاسمًا بمفردها.';
+   if(m.mode==='efa'&&m.k>1)note+=' لا تفسّر ألفا لجميع البنود كثبات بُعد واحد؛ افحص كل بُعد على حدة.';
+   if(m.mode==='cfa'&&m.df===0)note+=' درجات الحرية صفر (نموذج محدد تمامًا)، لذا لا يمكن اختبار مطابقته الكلية أو اعتبار المؤشرات دليلًا على أحادية البُعد.';
+   if(m.mode==='cfa'&&m.pValue!==null&&m.pValue<.05)note+=' اختبار المطابقة يشير إلى عدم كفاية نموذج العامل الواحد وفق افتراضاته؛ لم تُعرض أوميغا حتى لا يُفسّر تقديرها على أساس نموذج غير مدعوم.';
+   if(m.boundary)note+=' بلغ تباين فريد لبند حدّ التقدير العددي؛ راجع التشابه الزائد بين البنود أو مواصفات النموذج. مؤشرات الاستدلال وأوميغا محجوبتان عند هذا الحد.';
+   if(m.lowSample)note+=' العينة محدودة نسبيًا؛ قد لا تكون التحميلات مستقرة.';
+   return note+' التقدير يعامل الترميز الرقمي كمتغيرات مستمرة ويستخدم الحالات المكتملة؛ ليس CFA رتبيًا أو تقديرًا متينًا لعدم الطبيعية.';
   }
   function reportRows(r) {
     return [['البنود',r.k],['عدد الاستجابات',r.total],['الاستجابات المكتملة المستخدمة',r.n],['المستبعدة (الإجمالي دون تكرار)',r.excluded],['تتضمن إجابة ناقصة',r.missingCases],['تتضمن إجابة خارج المقياس أو غير رقمية',r.invalidCases],['متوسط درجة الفرد',r.mean],['وسيط درجات الأفراد',r.median],['الانحراف المعياري لدرجات الأفراد',r.sd],['ألفا كرونباخ',r.alpha]];
@@ -125,6 +155,13 @@ export function installPsychology(root) {
     $('item-results').replaceChildren(table(itemHeaders,itemRows(r)));
     $('chart').replaceChildren();
     if (r.n) $('chart').append(barChart(r.histogram.map(x=>[fmt(x.lower)+'–'+fmt(x.upper),x.count]),'توزيع متوسط درجات الأفراد'));
+    $('model').replaceChildren();
+    const m=r.factor;
+    if(m){
+     $('model').append(el('h4',modelName(m)),el('p',m.notes),table(['مؤشر النموذج','القيمة'],modelRows(m)),table(loadingHeaders(m),loadingRows(m)));
+     if(m.mode==='efa')$('model').append(lineChart(m.eigenvalues.map((v,i)=>[fmt(i+1),v]),'القيم الذاتية لمصفوفة ارتباط البنود'));
+    }else if(r.factorIssue)$('model').append(el('h4','لم يكتمل النموذج العاملي'),el('p',r.factorIssue));
+    $('model').hidden=!(m||r.factorIssue);
     $('result').hidden=false;
   }
   wireArchive({root,section:'psychology',current:()=>result,restore:render,status});
@@ -135,6 +172,8 @@ export function installPsychology(root) {
     catch(err){status(err.message);}
   });
   $('focus').addEventListener('click',()=>{applyPreset('focus');status('تم اختيار بنود التركيز الثلاثة.');});
+  $('method').addEventListener('change',methodChanged);$('factors').addEventListener('input',clearResult);
+  $('both').addEventListener('click',()=>{applyPreset('both');status('تم اختيار بنود البُعدين للاستكشاف.');});
   $('persist').addEventListener('click',()=>{applyPreset('persist');status('تم اختيار بنود المثابرة الثلاثة.');});
   for(const id of ['title','min','max'])$(id).addEventListener('input',clearResult);
   $('config').addEventListener('submit',e=>{
@@ -153,12 +192,22 @@ export function installPsychology(root) {
       const neg=summary.items.filter(x=>x.r!=null&&x.r<0).length;
       const sentence=score+alpha+(neg?' يوجد '+fmt(neg)+' بند ارتباطه سالب مع مجموع بقية البنود؛ راجع ترميزه ومضمونه.':'')+
         ' استُبعد الصف إذا فقد إجابة في أي بند مختار أو احتوى على قيمة غير صالحة. وقد يظهر الصف نفسه في عدّاد الناقصة وعدّاد غير الصالحة.'+(type==='sim'?' هذه محاكاة وليست نتائج لأفراد حقيقيين.':'');
-      render({...summary,title,source:descriptor,sentence,simulation:type==='sim'});
-      status(summary.n?'تم تحليل البُعد.':'اكتمل فحص البيانات، ولا توجد درجات صالحة للحساب.');
+      const mode=$('method').value;
+      let factor=null,factorIssue=null;
+      if(mode!=='score')try{
+       factor=factorSurvey(complete,{mode,k:Number($('factors').value)});
+       factor.names=summary.items.map(x=>x.name);factor.notes=describeModel(factor);
+      }catch(err){factorIssue=normalize(err.message);}
+      render({...summary,title,source:descriptor,sentence,simulation:type==='sim',factor,factorIssue});
+      status(factorIssue?'عُرضت نتائج الدرجات. النموذج العاملي غير متاح لهذه البيانات.':summary.n?'تم تحليل البُعد.':'اكتمل فحص البيانات، ولا توجد درجات صالحة للحساب.');
       $('result-title').focus({preventScroll:true});
     } catch(err){status(err.message);}
   });
   $('raw').addEventListener('click',()=>{if(source?.type==='sim')downloadRows('athat-survey-simulated.csv',[source.headers,...source.rows]);});
-  $('export').addEventListener('click',()=>{if(result)downloadRows('athat-survey-report.csv',[['البُعد',result.title],['المصدر',result.source],['التفسير',result.sentence],[],['المؤشر','القيمة'],...reportRows(result),[],itemHeaders,...itemRows(result)]);});
+  $('export').addEventListener('click',()=>{
+    if(!result)return;
+    const m=result.factor, extra=m?[[],['النموذج',modelName(m)],['تفسير النموذج',m.notes],...modelRows(m),[],loadingHeaders(m),...loadingRows(m)]:result.factorIssue?[['النموذج غير متاح',result.factorIssue]]:[];
+    downloadRows('athat-survey-report.csv',[['البُعد',result.title],['المصدر',result.source],['التفسير',result.sentence],[],['المؤشر','القيمة'],...reportRows(result),[],itemHeaders,...itemRows(result),...extra]);
+  });
   $('print').addEventListener('click',()=>{if(result)window.print();});
 }

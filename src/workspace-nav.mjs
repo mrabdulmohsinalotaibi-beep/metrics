@@ -1,8 +1,8 @@
-const paths={assessment:'assessment',psychology:'psychology',economics:'economics','stat-lab':'stat-lab',home:'home',import:'import',analysis:'analysis',report:'report','item-studio':'item-studio',archive:'archive',grades:'import'};
+const paths={irt:'irt',assessment:'assessment',psychology:'psychology',economics:'economics','stat-lab':'stat-lab',home:'home',import:'import',analysis:'analysis',report:'report','item-studio':'item-studio',archive:'archive',grades:'import'};
 const grade=new Set(['import','analysis','report']);
-export const workspaceRoute=()=>paths[location.hash.slice(1)]||'home';
+export const workspaceRoute=()=>{const h=location.hash.slice(1);return Object.hasOwn(paths,h)?paths[h]:'home';};
 export function showWorkspace(target){
- if(!(target in paths))return;
+ if(!Object.hasOwn(paths,target))return;
  if(workspaceRoute()===paths[target]){document.querySelector('[data-screen="'+paths[target]+'"]')?.scrollIntoView({block:'start'});return;}
  location.hash=target==='home'?'home':target;
 }
@@ -22,7 +22,7 @@ export function installWorkspaceNavigation(){
    const key=a.dataset.destination,active=a.closest('.workflow-steps')?key===path:key===section;
    if(active)a.setAttribute('aria-current',a.closest('.workflow-steps')?'step':'page');else a.removeAttribute('aria-current');
   }
-  const names={assessment:'الاختبارات والقياس',psychology:'علم النفس والاستبانات',economics:'الاقتصاد والمؤشرات','stat-lab':'المختبر الإحصائي',home:'الرئيسية',import:'استيراد الدرجات',analysis:'نتائج الدرجات',report:'تقرير الدرجات','item-studio':'جودة الاختبار',archive:'الأرشيف'};
+  const names={irt:'القياس المتقدم',assessment:'الاختبارات والقياس',psychology:'علم النفس والاستبانات',economics:'الاقتصاد والمؤشرات','stat-lab':'المختبر الإحصائي',home:'الرئيسية',import:'استيراد الدرجات',analysis:'نتائج الدرجات',report:'تقرير الدرجات','item-studio':'جودة الاختبار',archive:'الأرشيف'};
   document.title='مرصد الذات | '+names[path];
   window.scrollTo(0,0);
  };

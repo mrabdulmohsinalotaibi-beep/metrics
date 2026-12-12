@@ -120,6 +120,21 @@ try{
  assert.ok(fields.has('ms2:h:'+oldId));assert.ok(fields.has('ms3:h:'+oldId));
  await go(first,'archive');await first.reload();await first.getByRole('heading',{name:oldEntry.title,exact:true}).waitFor();
 
+ // New domain summaries use the same encrypted wire format, but not the grades archive.
+ await go(first,'stat-lab');
+ await first.getByRole('button',{name:'ولّد البيانات'}).click();
+ await first.locator('#lab-run').click();
+ await first.locator('#stat-lab input[data-lab-archive-title]').fill('ملخص مختبر مشفّر');
+ await first.locator('#stat-lab [data-lab-archive-save]').click();
+ await first.getByText('ملخص مختبر مشفّر',{exact:true}).waitFor();
+ await first.waitForTimeout(1400);
+ await go(second,'stat-lab');await second.reload();
+ await second.locator('#stat-lab [data-lab-archive-list]').getByText('ملخص مختبر مشفّر',{exact:true}).waitFor();
+ await second.locator('#stat-lab [data-lab-archive-list]').getByRole('button',{name:'فتح التقرير'}).click();
+ await second.locator('#lab-result').waitFor();
+ assert.match(await second.locator('#lab-interpretation').textContent(),/محاكاة/);
+ await go(second,'archive');
+ assert.equal(await second.locator('#archive-list').getByText('ملخص مختبر مشفّر',{exact:true}).count(),0);
  assert.deepEqual(errs,[]);
  const mobile=await (await browser.newContext()).newPage();
  await mobile.route('https://metrics.athat.app/**',async route=>{
@@ -139,5 +154,13 @@ try{
  await mobile.locator('#pdf').click();
  await mobile.waitForFunction(()=>window.nativeMessages.some(x=>x.startsWith('csv:'))&&window.nativeMessages.includes('print'));
  assert.match(await mobile.evaluate(()=>new TextDecoder().decode(Uint8Array.from(atob(window.nativeMessages.find(s=>s.startsWith('csv:')).slice(4)),x=>x.charCodeAt(0)))),/ATHAT Metrics/);
+ await mobile.locator('a[href="#home"]').first().click();
+ await mobile.locator('.workspace-card[href="#stat-lab"]').click();
+ await mobile.getByRole('button',{name:'ولّد البيانات'}).click();
+ await mobile.locator('#lab-run').click();
+ await mobile.evaluate(()=>{window.nativeMessages.length=0;});
+ await mobile.locator('#lab-report').click();await mobile.locator('#lab-print').click();
+ await mobile.waitForFunction(()=>window.nativeMessages.some(x=>x.startsWith('csv:'))&&window.nativeMessages.includes('print'));
+ assert.match(await mobile.evaluate(()=>new TextDecoder().decode(Uint8Array.from(atob(window.nativeMessages.find(s=>s.startsWith('csv:')).slice(4)),x=>x.charCodeAt(0)))),/محاكاة/);
  console.log('Two separate browser contexts: automatic authenticated sync, encrypted storage, archive edit and deletion, and item PDF; Android bridge CSV and print');
 }finally{await browser.close();server.close();}

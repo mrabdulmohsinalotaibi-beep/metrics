@@ -180,8 +180,11 @@
 .domain-chart svg{display:block;width:100%;height:auto}
 [data-lab-archive-list]{display:grid;gap:7px}
 @media print{
- html:is([data-route="economics"],[data-route="psychology"]) .report-mast,html:is([data-route="economics"],[data-route="psychology"]) .report-tail{display:none!important}
- html:is([data-route="economics"],[data-route="psychology"]) main>[data-screen]:not([data-active="true"]){display:none!important}
+ html:is([data-route="economics"],[data-route="psychology"],[data-route="irt"]) .report-mast,html:is([data-route="economics"],[data-route="psychology"],[data-route="irt"]) .report-tail{display:none!important}
+ html:is([data-route="economics"],[data-route="psychology"],[data-route="irt"]) main>[data-screen]:not([data-active="true"]){display:none!important}
  .domain-chart{max-width:150mm;break-inside:avoid}
 }
 #psy-items input[type=checkbox],.domain-work input[type=checkbox]{width:auto;min-height:0;padding:0;margin:0 5px}#psy-items label{display:flex;align-items:center;gap:6px}
+
+.lab-question summary{cursor:pointer;font-weight:700}.lab-question [aria-pressed=true]{background:#f1dce8;border-color:#a25b80;color:#57213b}
+.domain-work label,#assessment label{min-width:0}.domain-work input:not([type=checkbox]):not([type=radio]),.domain-work select,#assessment input{box-sizing:border-box;width:100%;min-width:0}.domain-work input[type=file]{max-width:100%;overflow:hidden}

@@ -6,6 +6,7 @@ const $=id=>document.getElementById(id),num=new Intl.NumberFormat('ar-SA',{maxim
 const known={describe:'وصف التوزيع',paired:'اختبار t للقياسات المترابطة',welch:'اختبار t لويلش لمجموعتين مستقلتين',anova:'تحليل التباين الأحادي ANOVA',correlation:'ارتباط بيرسون وانحدار خطي بسيط',chi:'اختبار كاي تربيع للاستقلال'};
 const hint={describe:'اختر عمودًا رقميًا؛ لا يُجرى اختبار دلالة.',paired:'اختر القياس الأول ثم الثاني. كل صف يمثل الشخص نفسه، والفرق هو الثاني ناقص الأول.',welch:'اختر عمودًا رقميًا وعمود مجموعة بفئتين مستقلتين.',anova:'اختر عمودًا رقميًا وعمود مجموعة بثلاث فئات مستقلة أو أكثر.',correlation:'اختر متغيرًا تفسيريًا ثم متغيرًا رقميًا تابعًا. الانحدار الخطي لا يثبت السببية.',chi:'اختر متغيرين فئويين. كل صف يمثل مشاهدة مستقلة.'};
 const svgNS='http://www.w3.org/2000/svg';
+const bounds=(data,start=[Infinity,-Infinity])=>data.reduce(([a,b],x)=>[Math.min(a,x),Math.max(b,x)],start);
 function el(tag,value){const e=document.createElement(tag);if(value!=null)e.textContent=value;return e;}
 function svg(tag,attrs,label){const e=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(label)e.textContent=label;return e;}
 function table(headers,rows){const t=el('table'),th=el('thead'),h=el('tr'),b=el('tbody'),box=el('div');box.className='lab-table';for(const x of headers){const c=el('th',x);c.scope='col';h.append(c);}th.append(h);for(const r of rows){const tr=el('tr');for(const v of r)tr.append(el('td',typeof v==='number'?fmt(v):(v??'—')));b.append(tr);}t.append(th,b);box.append(t);return box;}
@@ -16,7 +17,7 @@ function chart(z, xname,yname){
  g.append(svg('title',{id:'lab-graph-title'},title),svg('path',{d:`M${x0} ${y0-h}V${y0}H${x0+w}`,stroke:'#55586a',fill:'none'}));
  const tick=(x,y,t)=>g.append(svg('text',{x,y,'text-anchor':'middle',fill:'#34384b',direction:'ltr','font-size':11},t));
  if(z.kind==='correlation'){
-  const xx=z.data.map(q=>q[0]),yy=z.data.map(q=>q[1]),a=Math.min(...xx),b=Math.max(...xx),c=Math.min(...yy,z.b0+z.b1*a,z.b0+z.b1*b),d=Math.max(...yy,z.b0+z.b1*a,z.b0+z.b1*b);
+  const [a,b]=bounds(z.data.map(q=>q[0])),[c,d]=bounds(z.data.map(q=>q[1]).concat(z.b0+z.b1*a,z.b0+z.b1*b));
   const X=x=>x0+w*(x-a)/(b-a),Y=y=>y0-h*(y-c)/(d-c);
   for(const [x,y] of z.data.filter((_,i)=>i%Math.ceil(z.used/700)===0))g.append(svg('circle',{cx:X(x),cy:Y(y),r:2.6,fill:'#782349','fill-opacity':.55}));
   g.append(svg('line',{x1:X(a),y1:Y(z.b0+z.b1*a),x2:X(b),y2:Y(z.b0+z.b1*b),stroke:'#172541','stroke-width':2}));
@@ -26,7 +27,7 @@ function chart(z, xname,yname){
  let bars,min=0,max=0,shortLabels=false;
  if(z.kind==='chi'){bars=z.rows.map((r,i)=>[z.labels[i],r.reduce((s,v)=>s+v,0)]);}
  else if(z.rows){bars=z.rows.map(r=>[r.name,r.mean]);}
- else {const a=z.data,lo=Math.min(...a),hi=Math.max(...a);const n=lo===hi?1:Math.min(10,Math.max(4,Math.ceil(Math.sqrt(a.length)))),by=Array(n).fill(0);
+ else {const a=z.data,[lo,hi]=bounds(a);const n=lo===hi?1:Math.min(10,Math.max(4,Math.ceil(Math.sqrt(a.length)))),by=Array(n).fill(0);
   const span=hi-lo;for(const x of a)by[span?Math.min(n-1,Math.floor((x-lo)/span*n)):0]++;
   bars=by.map((x,i)=>[fmt(lo+span*i/n),x]);shortLabels=true;
   tick(x0+w,254,fmt(hi));
@@ -39,13 +40,13 @@ function chart(z, xname,yname){
  tick(x0-24,37,fmt(max));tick(x0-24,y0,fmt(min));
  return [g,title+(bars.some(([l])=>!shortLabels&&l.length>8)?' · المجموعات الطويلة تظهر بأرقام حسب ترتيب الجدول.':''),z.kind==='chi'?z.cols.map((name,i)=>[name,colors[i]]):[]];
 }
-function download(name,body){const url=URL.createObjectURL(new Blob(['\ufeff',body],{type:'text/csv;charset=utf-8'}));const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);}
+function download(name,body){const url=URL.createObjectURL(new Blob(['\ufeff',body],{type:'text/csv;charset=utf-8'}));const a=el('a');a.href=url;a.download=window.__athatNativeReady?'athat-metrics-summary.csv':name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);}
 function delimited(rows){return rows.map(r=>r.map(csvCell).join(',')).join('\r\n');}
 const numeric=v=>{const n=parseNumber(v);return n&&!n.pct&&Math.abs(n.value)<=1e12?n.value:null;};
 const category=v=>normalize(v).slice(0,120);
 export function installStatLab(){
  if(!$('stat-lab'))return;
- let state=null,result=null,tables=[],seq=0;
+ let state=null,result=null,tables=[],seq=0,suggested='';
  const status=m=>$('lab-status').textContent=m;
  const resultBox=$('lab-result');
  wireArchive({root:$('stat-lab'),section:'statistics',current:()=>result,restore:r=>{result=r;$('lab-result-title').textContent=r.method;$('lab-result-source').textContent=r.source;$('lab-interpretation').textContent=r.sentence;$('lab-result-table').replaceChildren(table(['المؤشر','القيمة'],r.rows));$('lab-breakdown').replaceChildren(...(r.breakdown?[table(r.breakdown.headers,r.breakdown.rows)]:[]));$('lab-chart').replaceChildren(el('figcaption','حُفظ الملخص فقط، دون الرسم المرتبط بالبيانات الخام.'));resultBox.hidden=false;},status});
@@ -54,7 +55,7 @@ export function installStatLab(){
  function simSettings(){const k=$('lab-design').value;$('lab-signal-wrap').hidden=k==='describe';$('lab-mean-wrap').hidden=$('lab-sd-wrap').hidden=k==='chi';$('lab-signal-label').textContent=k==='correlation'?'ارتباط مستهدف من −٠٫٩٩ إلى ٠٫٩٩':k==='chi'?'فرق احتمال «نعم» من −٠٫٩٦ إلى ٠٫٩٦':k==='paired'?'فرق متوسط مستهدف (بعدي ناقص قبلي)':'فرق المتوسط المستهدف بين المجموعات المتجاورة';
   const e=$('lab-signal');e.min=k==='correlation'?'-.99':k==='chi'?'-.96':'-10000';e.max=k==='correlation'?'.99':k==='chi'?'.96':'10000';e.value=k==='correlation'?'.55':k==='chi'?'.28':'5';
  }
- function use(data,type,design){state={...data,type};const list=data.headers.map((h,i)=>[i,normalize(h)||('عمود '+fmt(i+1))]);labels($('lab-x'),list);labels($('lab-y'),list);$('lab-method').value=design||'describe';$('lab-x').value=data.headers.length>1&&data.headers[0]==='معرف افتراضي'?'1':'0';$('lab-y').value=data.headers.length>2&&data.headers[0]==='معرف افتراضي'?'2':'1';$('lab-analysis').hidden=false;
+ function use(data,type,design){state={...data,type};const list=data.headers.map((h,i)=>[i,normalize(h)||('عمود '+fmt(i+1))]);labels($('lab-x'),list);labels($('lab-y'),list);$('lab-method').value=design||suggested||'describe';$('lab-x').value=data.headers.length>1&&data.headers[0]==='معرف افتراضي'?'1':'0';$('lab-y').value=data.headers.length>2&&data.headers[0]==='معرف افتراضي'?'2':'1';$('lab-analysis').hidden=false;
   $('lab-preview').replaceChildren(table(data.headers,data.rows.slice(0,10)));$('lab-source').textContent=(type==='sim'?'بيانات افتراضية مولّدة، وليست نتائج فعلية':'ملف مستورد؛ المعالجة محلية')+' · '+fmt(data.rows.length)+' صف';$('lab-raw').hidden=false;methodChanged();
  }
  function sheet(index){const first=tables[index];if(!first)throw Error('اختر ورقة صالحة.');const lines=first.data.filter(r=>r.some(v=>normalize(v)));if(lines.length<2||lines.length>50001||lines.some(r=>r.length>300))throw Error('تأكد أن أول صف غير فارغ هو العناوين وأن الملف لا يتجاوز ٥٠ ألف صف و٣٠٠ عمود.');let width=0;for(const a of lines)width=Math.max(width,a.length);use({headers:Array.from({length:width},(_,i)=>normalize(lines[0][i])||'عمود '+fmt(i+1)),rows:lines.slice(1)},'file');status('تمت قراءة الملف. اختر التحليل والأعمدة.');}
@@ -62,6 +63,16 @@ export function installStatLab(){
  $('lab-upload').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const s=++seq;status('جارٍ قراءة الملف…');let timer;try{const input=await Promise.race([readTables(f),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('تأخرت القراءة. جرّب ملفًا محفوظًا في التنزيلات أو صيغة CSV.')),15000);})]);if(s!==seq)return;tables=input;const i=tables.findIndex(q=>q.data.filter(r=>r.some(v=>normalize(v))).length>1);if(i<0)throw Error('ما فيه ورقة تضم عناوين وبيانات.');labels($('lab-sheet'),tables.map((q,j)=>[j,q.sheet]));$('lab-sheet').value=i;$('lab-sheet-wrap').hidden=tables.length<2;sheet(i);}catch(e){if(s===seq)status('لم يُستبدل الكشف الحالي. '+e.message);}finally{clearTimeout(timer);e.target.value='';}});
  $('lab-sheet').addEventListener('change',()=>{try{sheet(Number($('lab-sheet').value));}catch(e){status('لم يُستبدل الكشف الحالي. '+e.message);}});
  $('lab-design').addEventListener('change',simSettings);simSettings();
+ for(const b of document.querySelectorAll('[data-lab-choice]')){
+  b.setAttribute('aria-pressed','false');
+  b.addEventListener('click',()=>{
+   suggested=b.dataset.labChoice;
+   for(const button of document.querySelectorAll('[data-lab-choice]'))button.setAttribute('aria-pressed',String(button===b));
+   if($('lab-design').value!==suggested){$('lab-design').value=suggested;simSettings();}
+   $('lab-question-note').textContent=known[suggested]+': '+hint[suggested]+(state?' راجع الأعمدة ثم اضغط «حلّل وارسم».':' ولّد مثالًا أو استورد ملفًا للبدء.');
+   if(state){$('lab-method').value=suggested;methodChanged();}
+  });
+ }
  $('lab-method').addEventListener('change',methodChanged);for(const id of ['lab-x','lab-y'])$(id).addEventListener('change',clearResult);
  $('lab-raw').addEventListener('click',()=>state&&download(state.type==='sim'?'athat-simulated-data.csv':'athat-selected-data.csv',delimited([state.headers,...state.rows])));
  $('lab-run').addEventListener('click',()=>{clearResult();try{
