@@ -1,3 +1,5 @@
+import {createPreparation} from './data-prep-ui.mjs';
+import {pickDataSheet,suggestTableHeader} from './data-prep-core.mjs';
 import {installIRT} from './lab-irt.mjs';
 import {installAssessmentLanding} from './lab-assessment.mjs';
 import {installPsychology} from './lab-psychology.mjs';
@@ -15,7 +17,9 @@ import {normalize,headerGuess,guessMap,parseNumber,prepare,pair,mean,groups,dist
 const $=s=>document.getElementById(s), nums=new Intl.NumberFormat('ar-SA',{maximumFractionDigits:1});
 const n=v=>v===null||v===undefined?'—':nums.format(v), pc=v=>v===null||v===undefined?'—':n(v)+'٪';
 function node(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
-const source=[null,null], seq=[0,0];
+const source=[null,null], seq=[0,0], gradedPrep=new WeakMap();
+const currentRows=s=>gradedPrep.get(s)?.data||s.sheets[s.sheet].data;
+const snapshotInputs=()=>structuredClone(source.map(s=>!s||!s.prepMode?s:{name:s.name,sheet:0,sheets:[{sheet:s.sheets[s.sheet].sheet,data:currentRows(s)}],mapping:s.mapping}));
 const phase=['idle','idle'], remembered=new Map();
 let analysis=null, visible=null;
 let archiveEntry=null, archiveInputs=null, queuedSnapshot=null, archiveTimer, archiveSeq=0, archiveBusy=false;
@@ -30,7 +34,7 @@ function options(select,list,val=''){select.replaceChildren(...list.map(([value,
 function field(root,label,id,list,chosen){const l=node('label',label),s=node('select');s.id=id;l.htmlFor=id;options(s,list,chosen);l.append(s);root.append(l);return s;}
 function tell(message){$('notice').textContent=message;}
 function checkRows(rows){
- if(rows.length>50000||rows.some(r=>r.length>300))throw Error('يقبل المرصد حتى ٥٠ ألف صف و٣٠٠ عمود لكل ورقة.');
+ if(rows.length>50001||rows.some(r=>r.length>300))throw Error('يقبل المرصد حتى ٥٠ ألف صف و٣٠٠ عمود لكل ورقة.');
  if(!rows.some(r=>r.some(v=>v!==null&&normalize(v))))throw Error('هذه الورقة فارغة. اختر ورقة فيها بيانات.');
 }
 async function fileChanged(i,file){
@@ -42,8 +46,9 @@ async function fileChanged(i,file){
   const sheets=await readTables(file);
   if(run!==seq[i])return;
   if(!sheets.length)throw Error('الملف ما يحتوي على أوراق.');
-  const picked=sheets.findIndex(s=>s.data.length>1&&s.data.some(row=>row.filter(v=>v!==null&&normalize(v)).length>1));
-  source[i]={name:file.name,sheets,sheet:Math.max(0,picked),mapping:null};
+  const picked=pickDataSheet(sheets,{grade:true});
+  if(picked<0)throw Error('ما فيه ورقة تحتوي على عناوين وبيانات.');
+  source[i]={name:file.name,sheets,sheet:picked,mapping:null,prepMode:true};
   phase[i]='ready';buildMapping(i);
   tell('راجع الأعمدة المقترحة، ثم اضغط «حلّل النتائج».');
  }catch(e){
@@ -62,16 +67,21 @@ function removeButton(i){
  });return b;
 }
 function buildMapping(i){
- const s=source[i], root=$('map'+i), rows=s.sheets[s.sheet].data;
+ const s=source[i], root=$('map'+i), raw=s.sheets[s.sheet].data;
  root.replaceChildren(node('p',s.name,'filename'),removeButton(i));
  if(s.sheets.length>1){
   const sl=field(root,'ورقة العمل','sheet'+i,s.sheets.map((q,num)=>[num,normalize(q.sheet).slice(0,75)]),s.sheet);
-  sl.addEventListener('change',()=>{s.sheet=Number(sl.value);s.mapping=null;buildMapping(i);});
+  sl.addEventListener('change',()=>{s.sheet=Number(sl.value);s.mapping=null;gradedPrep.delete(s);buildMapping(i);});
  }
+ const proposed=suggestTableHeader(raw),prev=gradedPrep.get(s);
+ const apply=(p,message)=>{gradedPrep.set(s,{data:[p.headers,...p.rows],options:p.options});s.prepMode=true;s.mapping=null;buildMapping(i);tell(message);};
+ const prep=createPreparation({host:root,raw,initial:prev?.options,grade:true,onApply:apply,review:!proposed.strong||proposed.index>0});
+ if(s.prepMode&&!prev&&prep.prepared&&proposed.strong)gradedPrep.set(s,{data:[prep.prepared.headers,...prep.prepared.rows],options:prep.prepared.options});
+ if(s.prepMode&&!gradedPrep.has(s)){s.mapping=null;root.append(node('p','راجع المعاينة واعتمد العناوين أولًا.','notice'));return;}
+ const rows=currentRows(s);
  try{checkRows(rows);}catch(e){s.mapping=null;root.append(node('p',e.message,'notice'));return;}
- const m=s.mapping??{header:headerGuess(rows)};
- const headerField=field(root,'رقم صف العناوين','header'+i,rows.slice(0,Math.min(100,rows.length)).map((row,j)=>[j,'صف '+n(j+1)+(j===m.header?' (محدد)':'')]),m.header);
- headerField.addEventListener('change',()=>{s.mapping={header:Number(headerField.value)};buildMapping(i);});
+ const m=s.mapping??{header:s.prepMode?0:headerGuess(rows)};
+ if(!s.prepMode){const headerField=field(root,'رقم صف العناوين','header'+i,rows.slice(0,Math.min(100,rows.length)).map((row,j)=>[j,'صف '+n(j+1)+(j===m.header?' (محدد)':'')]),m.header);headerField.addEventListener('change',()=>{s.mapping={header:Number(headerField.value)};buildMapping(i);});}
  const headers=rows[m.header]??[];s.signature=JSON.stringify(headers.map(v=>normalize(v).slice(0,100)));
  const choices=[['','غير محدد'],...headers.map((v,j)=>[j,(normalize(v).slice(0,72)||('عمود '+n(j+1)))+' · '+n(j+1)])];
  if(m.score===undefined){
@@ -109,7 +119,7 @@ function fromFile(s){
  if(m.mode==='column'&&m.max==='')throw Error('حدّد عمود الدرجة العظمى.');
  if(m.mode==='constant'){const x=parseNumber(m.constant);if(!x||x.pct||x.value<=0)throw Error('أدخل درجة عظمى صالحة.');}
  if(m.score!==''&&m.score===m.id)throw Error('اختر عمودًا مختلفًا لمعرّف الطالب.');
- return prepare(s.sheets[s.sheet].data,m);
+ return prepare(currentRows(s),m);
 }
 function resetFilters(){
  options($('grade-filter'),[['','جميع الصفوف']]);
@@ -143,7 +153,7 @@ function run(){
   }
   const previous=analysis?.type==='real'?workspaceSettings():null;
   analysis={type:'real',first,second};
-  archiveInputs=structuredClone(source);
+  archiveInputs=snapshotInputs();
   setup();
   if(previous)restoreSettings(previous);
   if(first.rows.length||second?.rows.length)queueArchive(true);
@@ -382,7 +392,7 @@ async function openReport(id,print=false){
    seq[i]++;source[i]=snapshot.source[i]??null;phase[i]=source[i]?'ready':'idle';$('file'+i).value='';$('map'+i).replaceChildren();
    if(source[i])buildMapping(i);
   }
-  archiveInputs=structuredClone(source);archiveEntry=entry;analysis=snapshot.analysis;
+  archiveInputs=snapshotInputs();archiveEntry=entry;analysis=snapshot.analysis;
   setup();restoreSettings(snapshot.settings);
   $('archive-title').value=entry.title;
   $('archive-copy').hidden=false;$('archive-save').textContent='مفتوح من الأرشيف. تحفظ التعديلات هنا.';

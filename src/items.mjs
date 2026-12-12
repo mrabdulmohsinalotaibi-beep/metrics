@@ -1,3 +1,5 @@
+import {wireImport} from './domain-lab-ui.mjs';
+import {cleanTable,pickDataSheet,suggestTableHeader} from './data-prep-core.mjs';
 import {showWorkspace} from './workspace-nav.mjs';
 import {prepareItems,analyzeItems} from './item-core.mjs';
 import {csvCell} from './core.mjs';
@@ -49,13 +51,21 @@ export function installItems({save,onChanged}){
   $('detail-note').textContent=q.choices.length?'البدائل المدرجة في المفتاح تظهر حتى لو لم يخترها أحد.':'المفتاح لا يسرد البدائل؛ تظهر الإجابات التي وردت في الكشف فقط.';
   $('detail').replaceChildren(table(['البديل','نوعه','عدد الاختيارات','نسبته'],q.alternatives.map(x=>[x.answer,x.correct?'صحيح':'مشتّت',n(x.count),pct(x.p)])));
  }
+ const inputs=new Map(),pendingFiles=new WeakMap(),resets=[];
+ for(const target of ['answers','key']){
+  const file=$(target),wrap=make('label','ورقة العمل'),sheet=make('select');wrap.hidden=true;wrap.append(sheet);file.parentElement.after(wrap);
+  file.addEventListener('change',()=>{if(file.files?.[0]){pendingFiles.set(file,file.files[0]);inputs.delete(file);current=null;}},{capture:true});
+  resets.push(wireImport({file,sheet,sheetWrap:wrap,status:tell,use:p=>{inputs.set(file,[p.headers,...p.rows]);pendingFiles.delete(file);current=null;},announce:'تمت قراءة الملف. راجع المعاينة واضغط «تحليل جودة الاختبار».'}));
+ }
  async function fileRows(input){
-  const file=input.files?.[0];
+  if(inputs.has(input))return inputs.get(input);
+  const file=pendingFiles.get(input)||input.files?.[0];
   if(!file)throw Error('اختر ملف الإجابات ومفتاح التصحيح أولًا.');
-  const sheets=await readTables(file);
-  const first=sheets.find(s=>s.data.some(row=>row.some(x=>x!==null&&String(x).trim())));
-  if(!first)throw Error('الملف فارغ.');
-  return first.data;
+  const sheets=await readTables(file),index=pickDataSheet(sheets);
+  if(index<0)throw Error('الملف فارغ.');
+  const raw=sheets[index].data,s=suggestTableHeader(raw);
+  if(!s.strong)throw Error('العناوين غير واضحة. راجع معاينة هذا الملف واعتمد صف العناوين.');
+  const first=cleanTable(raw);return [first.headers,...first.rows];
  }
  function persist(){
   if(demo||!dataset||!results)return Promise.resolve();
@@ -82,6 +92,7 @@ export function installItems({save,onChanged}){
  function reset(){
   generation++;current=null;dataset=results=null;demo=false;
   for(const id of ['title','note','answers','key'])$(id).value='';
+  for(const rerender of resets)rerender();inputs.clear();for(const id of ['answers','key'])pendingFiles.delete($(id));
   tell('');paint();onChanged();
  }
  const keys=[['Q1','A','A|B|C|D','قراءة'],['Q2','B','A|B|C|D','قراءة'],['Q3','C','A|B|C|D','استدلال'],['Q4','D','A|B|C|D','استدلال'],['Q5','A','A|B|C|D','قراءة']];

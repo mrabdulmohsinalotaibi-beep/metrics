@@ -1,3 +1,5 @@
+import {pickDataSheet,suggestTableHeader} from './data-prep-core.mjs';
+import {createPreparation} from './data-prep-ui.mjs';
 import {readTables} from './read-tables.mjs';
 import {normalize,csvCell} from './core.mjs';
 import {listArchives,loadArchive,saveArchive,removeArchive} from './archive.mjs';
@@ -12,20 +14,26 @@ export function downloadRows(filename,rows){
  const u=URL.createObjectURL(new Blob(['\ufeff',rows.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
  const a=el('a');a.href=u;a.download=window.__athatNativeReady?'athat-metrics-summary.csv':filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
 }
-export function wireImport({file,sheet,sheetWrap,status,use}){
- let seq=0, tables=[];
- const compact=rows=>rows.filter(r=>r.some(v=>normalize(v)));
- function open(i,data=tables){const s=data[i];if(!s)throw Error('اختر ورقة صالحة.');const lines=compact(s.data);if(lines.length<2||lines.length>50001||lines.some(r=>r.length>300))throw Error('يلزم صف عناوين ثم بيانات، وبحد أقصى ٥٠ ألف صف و٣٠٠ عمود.');
-  const width=lines.reduce((m,r)=>Math.max(m,r.length),0);
-  use({headers:Array.from({length:width},(_,j)=>normalize(lines[0][j])||'عمود '+fmt(j+1)),rows:lines.slice(1),label:'بيانات مستوردة'});status('تم استيراد البيانات. راجع الأعمدة قبل التحليل.');
+export function wireImport({file,sheet,sheetWrap,status,use,announce='تم استيراد البيانات. راجع الأعمدة قبل التحليل.'}){
+ let seq=0,tables=[];
+ const preview=el('div');preview.className='import-prep';
+ sheetWrap.after(preview);
+ function open(i,data=tables){
+  const source=data[i];if(!source)throw Error('اختر ورقة صالحة.');
+  const root=el('div'),hint=suggestTableHeader(source.data);
+  const deliver=(p,message)=>{use({headers:p.headers,rows:p.rows,label:'بيانات مستوردة'});status(message||announce);};
+  const r=createPreparation({host:root,raw:source.data,review:!hint.strong||hint.index>0,onApply:deliver});
+  preview.replaceChildren(root);
+  if(r.prepared&&hint.strong)deliver(r.prepared,announce);
+  else status('راجع صف العناوين في المعاينة ثم اعتمد البيانات. لم يُستبدل الكشف المعتمد بعد.');
  }
  file.addEventListener('change',async()=>{const f=file.files[0];if(!f)return;const s=++seq;let timer;status('جارٍ قراءة الملف…');try{
   const data=await Promise.race([readTables(f),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('تأخرت القراءة؛ جرّب حفظ الملف في التنزيلات أو بصيغة CSV.')),15000);})]);
-  if(s!==seq)return;const i=data.findIndex(x=>compact(x.data).length>1);open(i,data);tables=data;
+  if(s!==seq)return;const i=pickDataSheet(data);open(i,data);tables=data;
   sheet.replaceChildren(...tables.map((t,j)=>{const o=el('option',t.sheet);o.value=j;return o;}));sheet.value=i;sheetWrap.hidden=tables.length<2;
  }catch(e){if(s===seq)status('لم يُستبدل الكشف الحالي. '+e.message);}finally{clearTimeout(timer);if(s===seq)file.value='';}});
  sheet.addEventListener('change',()=>{try{open(Number(sheet.value));}catch(e){status('لم يُستبدل الكشف الحالي. '+e.message);}});
- return ()=>{++seq;file.value='';sheetWrap.hidden=true;};
+ return ()=>{++seq;file.value='';sheetWrap.hidden=true;preview.replaceChildren();};
 }
 const svg=(tag,attrs={})=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);return n;};
 function plot(points,title,mode){

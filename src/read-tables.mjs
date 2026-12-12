@@ -17,10 +17,11 @@ export async function readTables(file){
   if(file.size>12*1024*1024)throw Error('الحد الأقصى لحجم الملف ١٢ ميغابايت.');
   const extension=file.name.split('.').at(-1).toLowerCase();
   let sheets;
-  // The browser's ZIP decoder otherwise tries a blob Worker for large XML entries, which our CSP blocks.
   if(extension==='xlsx'){const data=await file.arrayBuffer();zipCheck(data);sheets=await readWorkbook(data,{worker:false});}
   else if(extension==='csv'||extension==='tsv'){
-   const str=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+   const data=await file.arrayBuffer(),head=new Uint8Array(data,0,Math.min(4,data.byteLength));
+   const kind=head[0]===255&&head[1]===254?'utf-16le':head[0]===254&&head[1]===255?'utf-16be':'utf-8';
+   let str;try{str=new TextDecoder(kind,{fatal:true}).decode(data);}catch{throw Error('تعذرت قراءة ترميز الملف. احفظ CSV بترميز UTF-8 أو Unicode من Excel.');}
    sheets=[{sheet:'كشف البيانات',data:parseDelimited(str)}];
   }else throw Error('صيغة الملف غير مدعومة. اختر XLSX أو CSV أو TSV.');
  return sheets;

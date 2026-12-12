@@ -1,6 +1,5 @@
-import {wireArchive} from './domain-lab-ui.mjs';
+import {wireArchive,wireImport} from './domain-lab-ui.mjs';
 import {simulate,analyze} from './stat-lab-core.mjs';
-import {readTables} from './read-tables.mjs';
 import {csvCell,normalize,parseNumber} from './core.mjs';
 const $=id=>document.getElementById(id),num=new Intl.NumberFormat('ar-SA',{maximumFractionDigits:3,numberingSystem:'arab'}), fmt=x=>x==null?'—':num.format(x);
 const known={describe:'وصف التوزيع',paired:'اختبار t للقياسات المترابطة',welch:'اختبار t لويلش لمجموعتين مستقلتين',anova:'تحليل التباين الأحادي ANOVA',correlation:'ارتباط بيرسون وانحدار خطي بسيط',chi:'اختبار كاي تربيع للاستقلال'};
@@ -46,7 +45,7 @@ const numeric=v=>{const n=parseNumber(v);return n&&!n.pct&&Math.abs(n.value)<=1e
 const category=v=>normalize(v).slice(0,120);
 export function installStatLab(){
  if(!$('stat-lab'))return;
- let state=null,result=null,tables=[],seq=0,suggested='';
+ let state=null,result=null,suggested='';
  const status=m=>$('lab-status').textContent=m;
  const resultBox=$('lab-result');
  wireArchive({root:$('stat-lab'),section:'statistics',current:()=>result,restore:r=>{result=r;$('lab-result-title').textContent=r.method;$('lab-result-source').textContent=r.source;$('lab-interpretation').textContent=r.sentence;$('lab-result-table').replaceChildren(table(['المؤشر','القيمة'],r.rows));$('lab-breakdown').replaceChildren(...(r.breakdown?[table(r.breakdown.headers,r.breakdown.rows)]:[]));$('lab-chart').replaceChildren(el('figcaption','حُفظ الملخص فقط، دون الرسم المرتبط بالبيانات الخام.'));resultBox.hidden=false;},status});
@@ -58,10 +57,8 @@ export function installStatLab(){
  function use(data,type,design){state={...data,type};const list=data.headers.map((h,i)=>[i,normalize(h)||('عمود '+fmt(i+1))]);labels($('lab-x'),list);labels($('lab-y'),list);$('lab-method').value=design||suggested||'describe';$('lab-x').value=data.headers.length>1&&data.headers[0]==='معرف افتراضي'?'1':'0';$('lab-y').value=data.headers.length>2&&data.headers[0]==='معرف افتراضي'?'2':'1';$('lab-analysis').hidden=false;
   $('lab-preview').replaceChildren(table(data.headers,data.rows.slice(0,10)));$('lab-source').textContent=(type==='sim'?'بيانات افتراضية مولّدة، وليست نتائج فعلية':'ملف مستورد؛ المعالجة محلية')+' · '+fmt(data.rows.length)+' صف';$('lab-raw').hidden=false;methodChanged();
  }
- function sheet(index){const first=tables[index];if(!first)throw Error('اختر ورقة صالحة.');const lines=first.data.filter(r=>r.some(v=>normalize(v)));if(lines.length<2||lines.length>50001||lines.some(r=>r.length>300))throw Error('تأكد أن أول صف غير فارغ هو العناوين وأن الملف لا يتجاوز ٥٠ ألف صف و٣٠٠ عمود.');let width=0;for(const a of lines)width=Math.max(width,a.length);use({headers:Array.from({length:width},(_,i)=>normalize(lines[0][i])||'عمود '+fmt(i+1)),rows:lines.slice(1)},'file');status('تمت قراءة الملف. اختر التحليل والأعمدة.');}
- $('lab-form').addEventListener('submit',e=>{e.preventDefault();++seq;try{const val=id=>Number($(id).value),k=$('lab-design').value;if(!['lab-n','lab-seed'].every(id=>$(id).value.trim()))throw Error('أدخل حجم العينة والبذرة.');use(simulate({n:val('lab-n'),seed:val('lab-seed'),design:k,mean:val('lab-mean'),sd:val('lab-sd'),signal:val('lab-signal')}),'sim',k);$('lab-sheet-wrap').hidden=true;status('تم توليد البيانات. تقدر تحللها أو تنزّلها خام.');}catch(e){status(e.message);}});
- $('lab-upload').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const s=++seq;status('جارٍ قراءة الملف…');let timer;try{const input=await Promise.race([readTables(f),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('تأخرت القراءة. جرّب ملفًا محفوظًا في التنزيلات أو صيغة CSV.')),15000);})]);if(s!==seq)return;tables=input;const i=tables.findIndex(q=>q.data.filter(r=>r.some(v=>normalize(v))).length>1);if(i<0)throw Error('ما فيه ورقة تضم عناوين وبيانات.');labels($('lab-sheet'),tables.map((q,j)=>[j,q.sheet]));$('lab-sheet').value=i;$('lab-sheet-wrap').hidden=tables.length<2;sheet(i);}catch(e){if(s===seq)status('لم يُستبدل الكشف الحالي. '+e.message);}finally{clearTimeout(timer);e.target.value='';}});
- $('lab-sheet').addEventListener('change',()=>{try{sheet(Number($('lab-sheet').value));}catch(e){status('لم يُستبدل الكشف الحالي. '+e.message);}});
+ const resetImport=wireImport({file:$('lab-upload'),sheet:$('lab-sheet'),sheetWrap:$('lab-sheet-wrap'),status,use:data=>use(data,'file'),announce:'تمت قراءة الملف. اختر التحليل والأعمدة.'});
+ $('lab-form').addEventListener('submit',e=>{e.preventDefault();try{const val=id=>Number($(id).value),k=$('lab-design').value;if(!['lab-n','lab-seed'].every(id=>$(id).value.trim()))throw Error('أدخل حجم العينة والبذرة.');const d=simulate({n:val('lab-n'),seed:val('lab-seed'),design:k,mean:val('lab-mean'),sd:val('lab-sd'),signal:val('lab-signal')});resetImport();use(d,'sim',k);status('تم توليد البيانات. تقدر تحللها أو تنزّلها خام.');}catch(e){status(e.message);}});
  $('lab-design').addEventListener('change',simSettings);simSettings();
  for(const b of document.querySelectorAll('[data-lab-choice]')){
   b.setAttribute('aria-pressed','false');

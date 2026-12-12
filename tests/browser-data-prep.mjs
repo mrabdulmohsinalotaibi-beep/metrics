@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE||'playwright-core');
+const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',woff2:'font/woff2'};
+const server=createServer(async(req,res)=>{const u=new URL(req.url,'http://localhost'),f=u.pathname==='/'?'index.html':u.pathname.slice(1);try{
+ const b=await readFile(new URL('../dist/'+f,import.meta.url));
+ res.writeHead(200,{'Content-Type':types[f.split('.').at(-1)],'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'none'"});res.end(f==='index.html'?b.toString('utf8').replace('__METRICS_REPORT_AUTHOR__','أ. صاحب التقرير التجريبي'):b);
+}catch{res.writeHead(404).end();}});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const base='http://127.0.0.1:'+server.address().port,b=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});
+try {
+ const p=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});p.setDefaultTimeout(8500);
+ const errors=[];p.on('pageerror',e=>errors.push(e.message));
+ const go=async key=>{await p.goto(base+'/#'+key);await p.locator('#'+key+'[data-active=true]').waitFor();};
+ const csv=(name,s)=>({name,mimeType:'text/csv',buffer:Buffer.from(s,'utf8')});
+ await go('import');
+ await p.locator('#file0').setInputFiles(csv('mosh.csv','تقرير للفصل\n\nمعرف الطالب;الصف;الرياضيات;العلوم\n 0001 ;أول متوسط;90;\n0002;أول متوسط;0;80\n\nمعرف الطالب;الصف;الرياضيات;العلوم\n0002;أول متوسط;0;80\nالمجموع;;90;80'));
+ const prep=p.locator('#map0 .data-prep');
+ await prep.waitFor();assert.equal(await prep.getByLabel('رقم صف العناوين في الملف').inputValue(),'3');
+ await prep.getByLabel('استبعد صفوف الإجماليات المعروفة').check();
+ await prep.getByLabel('استبعد العناوين المكررة وسط الجدول').check();
+ await prep.getByLabel('استبعد الصفوف المطابقة تمامًا').check();
+ await prep.getByText('حوّل أعمدة المواد إلى درجات قابلة للتحليل',{exact:true}).click();
+ await prep.getByLabel('الرياضيات',{exact:true}).check();await prep.getByLabel('العلوم',{exact:true}).check();
+ await prep.getByLabel('الدرجة العظمى المشتركة').fill('100');
+ await prep.getByRole('button',{name:'عاين توزيع المواد'}).click();
+ await prep.getByText(/٣ نتيجة صالحة.*١ درجة فارغة/).waitFor();
+ await prep.getByRole('button',{name:'اعتمد توزيع المواد'}).click();
+ assert.equal(await p.locator('#mode0').inputValue(),'column');
+ await p.locator('#run').click();await p.locator('#analysis[data-active=true]').waitFor();
+ assert.match(await p.locator('#cards').innerText(),/٣/);
+ await go('economics');
+ await p.locator('#econ-file').setInputFiles(csv('economic.csv','تقرير المؤشرات\n\nالشهر,المبيعات\n2024-01,100\n\n2024-02,120\n2024-03,0'));
+ await p.locator('#economics .data-prep').waitFor();
+ assert.equal(await p.locator('#economics .data-prep').getByLabel('رقم صف العناوين في الملف').inputValue(),'3');
+ await p.getByRole('button',{name:'حلّل المؤشر'}).click();await p.locator('#econ-result').waitFor();
+ await go('stat-lab');
+ await p.locator('#lab-upload').setInputFiles(csv('unknown.csv','10,20\n11,21\n12,22'));
+ const s=p.locator('#stat-lab .data-prep');await s.waitFor();
+ assert.equal(await p.locator('#lab-analysis').isVisible(),false);
+ await s.getByRole('button',{name:'اعتمد البيانات'}).click();await p.locator('#lab-analysis').waitFor();
+ assert.deepEqual(errors,[]);
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);
+ console.log('PASS messy CSV preview, preserved zero, grade reshape, economic analysis and unclear-header review.');
+}finally{await b.close();server.close();}
