@@ -17,7 +17,8 @@ export async function readTables(file){
   if(file.size>12*1024*1024)throw Error('الحد الأقصى لحجم الملف ١٢ ميغابايت.');
   const extension=file.name.split('.').at(-1).toLowerCase();
   let sheets;
-  if(extension==='xlsx'){const data=await file.arrayBuffer();zipCheck(data);sheets=await readWorkbook(data);}
+  // The browser's ZIP decoder otherwise tries a blob Worker for large XML entries, which our CSP blocks.
+  if(extension==='xlsx'){const data=await file.arrayBuffer();zipCheck(data);sheets=await readWorkbook(data,{worker:false});}
   else if(extension==='csv'||extension==='tsv'){
    const str=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
    sheets=[{sheet:'كشف البيانات',data:parseDelimited(str)}];
