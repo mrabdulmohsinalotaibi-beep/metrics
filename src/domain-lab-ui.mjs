@@ -71,7 +71,8 @@ export function wireArchive({root,section,current,restore,status}){
   list.replaceChildren(...entries.map(entry=>{const box=el('article'),label=el('strong',entry.title),open=el('button','فتح التقرير'),del=el('button','حذف');box.className='archive-card';open.className='button light';del.className='button light archive-danger';open.type=del.type='button';
    open.addEventListener('click',async()=>{try{const {entry:e,snapshot:s}=await loadArchive(entry.id);if(e.type!==type||s.kind!==type||s.version!==1)throw Error('نوع التقرير غير مطابق.');restore(s.result);if(name)name.value=e.title;status('تم فتح التقرير من أرشيف القسم.');}catch(e){status('تعذّر فتح التقرير: '+e.message);}});
    del.addEventListener('click',async()=>{if(!confirm('تحذف هذا التقرير من أرشيف القسم؟'))return;try{await removeArchive(entry.id);notifyArchive();await refresh();status('حُذف التقرير.');}catch{status('تعذّر حذف التقرير.');}});
-   box.append(label,open,del);return box;
+   const cloud=button('إدراج ملخص مجهّل في سحابتي',()=>document.dispatchEvent(new CustomEvent('metrics-dropbox-offer',{detail:entry.id})));
+   box.append(label,open,del,cloud);return box;
   }));
  }catch{if(v===seq)list.replaceChildren(el('p','تعذّر قراءة الأرشيف المحلي.'));}}
  btn.addEventListener('click',async()=>{const r=current();if(!r){status('حلّل البيانات أولًا.');return;}btn.disabled=true;

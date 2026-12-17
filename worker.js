@@ -3,6 +3,7 @@ import assets from './embedded.mjs';
 import {handleAuth,lifetime,random} from './auth.mjs';
 import {authView} from './auth-view.mjs';
 import {syncStorage,syncLimit} from './sync-store.mjs';
+import {metricsDropbox} from './dropbox.mjs';
 
 const origin='https://metrics.athat.app', host='metrics.athat.app';
 const csp="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -49,6 +50,7 @@ export class MetricsAuth extends DurableObject{
   if(a.hostname!=='metrics-auth.internal')return text('Not found',404);
   if(a.pathname.startsWith('/sync/')||a.pathname.startsWith('/account-sync/'))return syncStorage(this.ctx.storage,r,this.env.AUTH_KEY);
   if(r.method!=='POST')return text('Not found',404);
+  if(a.pathname.startsWith('/dropbox/'))return metricsDropbox(this.ctx.storage,r,this.env);
   return handleAuth(this.ctx.storage,a.pathname.slice(1),await r.json(),this.env);
  }
 }
@@ -58,6 +60,23 @@ async function call(env,op,args={}){
 }
 async function routes(req,env,u){
  const path=u.pathname,method=req.method;
+ if(path==='/auth/dropbox/callback'||/^\/api\/dropbox\/(?:status|connect|download|upload|disconnect)$/.test(path)){
+  const callback=path==='/auth/dropbox/callback';
+  if(method!==(callback?'GET':'POST'))return text('Method not allowed',405);
+  if(!callback&&(req.headers.get('Origin')!==origin||req.headers.get('Sec-Fetch-Site')==='cross-site'))return text('غير مصرّح.',403);
+  const token=cookie(req,'session');if(!token)return callback?go('/login'):text('غير مصرّح.',401);
+  const latest=await call(env,'check',{token});if(!latest.ok)return text('غير مصرّح.',latest.status===503?503:401);
+  const stub=env.AUTH.get(env.AUTH.idFromName('metrics-owner-v1'));
+  const op=callback?'callback':path.split('/').at(-1);
+  const h=new Headers({'X-Metrics-Session':token});
+  if(req.headers.has('X-Metrics-Link'))h.set('X-Metrics-Link',req.headers.get('X-Metrics-Link'));
+  if(req.headers.has('X-Metrics-Revision'))h.set('X-Metrics-Revision',req.headers.get('X-Metrics-Revision'));
+  if(callback&&(!u.searchParams.has('state')||!u.searchParams.has('code')))return go('/?dropbox=error#archive');
+  const body=callback?JSON.stringify({state:u.searchParams.get('state'),code:u.searchParams.get('code')}):req.body;
+  const r=await stub.fetch(new Request('https://metrics-auth.internal/dropbox/'+op,{method:'POST',headers:h,...(body?{body,duplex:'half'}:{})}));
+  if(callback){const result=go('/?dropbox='+(r.ok?'linked':'error')+'#archive');result.headers.set('Referrer-Policy','no-referrer');return result;}
+  return new Response(r.body,{status:r.status,headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
+ }
  if(/^\/api\/(?:sync|account-sync)\/(?:key|list|record\/[0-9a-f-]{36})$/.test(path)){
   if(!['GET','PUT','DELETE'].includes(method))return text('Method not allowed',405);
   const site=req.headers.get('Sec-Fetch-Site'), src=req.headers.get('Origin');

@@ -200,6 +200,23 @@
     <button id="period-run" type="button" class="button light">قارن الفترتين</button></div>
     <p class="small">مقارنة وصفية لكامل الكشفين، لا تطابق الطلاب ولا تعوّض اختلاف الاختبار أو مستوى صعوبته.</p><div id="period-results" aria-live="polite"></div>
    </details>
+
+   <details class="quality" id="metrics-dropbox-pane">
+    <summary>سحابتي الشخصية · Dropbox</summary>
+    <p>نسخ اختيارية مشفّرة للملخصات التي تختارها. لا تُرفع ملفات Excel، ولا الصفوف، ولا الأسماء، ولا المعرّفات أو عناوين التقارير. تبقى مزامنة المرصد المعتادة مستقلة. لا تُستخدم السحابة لبيانات مدرسية دون تصريح.</p>
+    <p>النتيجة المسترجعة ملخص إجمالي مستقل، وليست نسخة قابلة لإعادة التحليل. اختر «إدراج ملخص مجهّل» عند التحليل الذي تريد حفظه، وبعدها تُحفظ تحديثاته وتُجلب الملخصات تلقائيًا عند فتح المرصد واتصاله.</p>
+    <button id="metrics-dropbox-connect" class="button light" type="button" hidden>ربط حساب Dropbox</button>
+    <form id="metrics-dropbox-unlock" hidden>
+     <label>عبارة استعادة السحابة<input id="metrics-dropbox-phrase" type="password" required minlength="12" maxlength="128" autocomplete="off"></label>
+     <small>احتفظ بعبارة مرصد الذات. تدخلها مرة واحدة لكل جهاز، ولا تُرسل إلى الخادم.</small>
+     <button class="button light" type="submit">تفعيل الحفظ والجلب التلقائيين</button>
+    </form>
+    <button id="metrics-dropbox-sync" class="button light" type="button" hidden>فحص النسخة الآن</button>
+    <button id="metrics-dropbox-disable" class="button light" type="button" hidden>إيقاف المزامنة على هذا الجهاز</button>
+    <button id="metrics-dropbox-disconnect" class="button light" type="button" hidden>فصل Dropbox</button>
+    <p id="metrics-dropbox-status" role="status" aria-live="polite"></p>
+    <ul id="metrics-dropbox-results" aria-label="ملخصات السحابة"></ul>
+   </details>
    <p class="archive-notice" id="archive-message" role="status" aria-live="polite"></p>
    <div id="archive-list" class="archive-list" aria-label="التحليلات المحفوظة"></div>
   </section>

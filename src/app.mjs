@@ -12,6 +12,9 @@ import {installItems} from './items.mjs';
 import {descriptive,cohortRows,followRows} from './item-core.mjs';
 import {readTablesWithDeadline} from './read-tables.mjs';
 import {saveArchive,listArchives,loadArchive,removeArchive} from './archive.mjs';
+import {installDropbox} from './dropbox-ui.mjs';
+const personalCloud=installDropbox();
+document.addEventListener('metrics-dropbox-offer',e=>personalCloud.offer(e.detail)?.click());
 import {normalize,headerGuess,guessMap,parseNumber,prepare,pair,mean,groups,distribution,csvCell} from './core.mjs';
 
 const $=s=>document.getElementById(s), nums=new Intl.NumberFormat('ar-SA',{maximumFractionDigits:1});
@@ -373,7 +376,7 @@ async function paintArchive(){
    if(!entry.unreadable)content.append(node('p',n(entry.sampleCount)+(entry.type==='items'?' طالبًا، جودة اختبار':' نتيجة، '+(entry.paired?'قياسان':'قياس واحد'))+(entry.period?' · '+entry.period:'')+(entry.updated?' · آخر تعديل '+archiveDate.format(entry.updated):'')));
    if(!entry.unreadable){
     const open=node('button','فتح وتعديل','button dark'), print=node('button','طباعة التحليل','button light');open.type=print.type='button';
-    open.addEventListener('click',()=>openReport(entry.id));print.addEventListener('click',()=>openReport(entry.id,true));actions.append(open,print);
+    open.addEventListener('click',()=>openReport(entry.id));print.addEventListener('click',()=>openReport(entry.id,true));actions.append(open,print);const backup=personalCloud.offer(entry.id);if(backup)actions.append(backup);
    }
    const del=node('button','حذف','button light archive-danger');del.type='button';del.addEventListener('click',()=>deleteReport(entry.id));actions.append(del);
    card.append(content,actions);return card;
